@@ -3,10 +3,10 @@
 // timestamps default to newId(...) / new Date(); pass `{ id, now }` as the last
 // argument to override (tests, or createStore's own newId/now via the mutator's
 // second argument).
-import { newId as defaultNewId, minutes, validTime, validColor, colorForName, escapeHtml } from "./ui.js";
+import { newId as defaultNewId, localDateString, parseLocalDate, minutes, validTime, validColor, colorForName, escapeHtml } from "./ui.js";
 
 export const DATA_KEY = "weekwise-data-v2";
-export const DATA_VERSION = 2;
+export const DATA_VERSION = 3;
 export const V1_KEYS = {
   classes: "weekwise-courses-v1",
   exams: "weekwise-exams-v1",
@@ -64,6 +64,12 @@ function validClassTime(k) {
   return start >= DAY_START && end <= DAY_END && end > start;
 }
 
+// A real calendar date written exactly as YYYY-MM-DD (no "2026-02-30", no padding quirks).
+function isRealDate(value) {
+  const date = parseLocalDate(value);
+  return date !== null && localDateString(date) === value;
+}
+
 function listOf(raw, key) {
   return isObject(raw) && Array.isArray(raw[key]) ? raw[key].filter(isObject) : [];
 }
@@ -117,7 +123,16 @@ export function normalizeData(raw) {
   }
   for (const t of listOf(raw, "todos")) {
     if (!fresh("t", t.id) || typeof t.title !== "string" || !t.title.trim()) continue;
-    data.todos.push({ id: t.id, title: t.title, deadline: str(t.deadline), done: t.done === true, courseId: ref(t.courseId) });
+    const workDays = Array.isArray(t.workDays) ? [...new Set(t.workDays.filter(isRealDate))].sort() : [];
+    data.todos.push({
+      id: t.id,
+      title: t.title,
+      deadline: str(t.deadline),
+      done: t.done === true,
+      courseId: ref(t.courseId),
+      workDays,
+      doneOn: isRealDate(t.doneOn) ? t.doneOn : null,
+    });
   }
   for (const n of listOf(raw, "notes")) {
     if (!fresh("n", n.id)) continue;
@@ -197,6 +212,71 @@ export function deleteCourse(data, id) {
   }
   if (data.lastFocusCourseId === id) data.lastFocusCourseId = null;
   return { removedClasses: before - data.classes.length };
+}
+
+// --- To-do work days ------------------------------------------------------
+// Dates are local YYYY-MM-DD strings, which sort and compare correctly as text.
+
+// A day can be planned when it is today or later and not after a future deadline.
+// An overdue or deadline-less to-do can be planned on any day from today.
+export function canPlanOn(todo, date, today) {
+  if (!isRealDate(date) || date < today) return false;
+  const deadline = todo?.deadline;
+  if (!isRealDate(deadline) || deadline < today) return true;
+  return date <= deadline;
+}
+
+function planError(todo, date, today) {
+  if (todo.done) return "done";
+  if (!isRealDate(date)) return "invalid-date";
+  if (date < today) return "past";
+  if (!canPlanOn(todo, date, today)) return "after-deadline";
+  if (todo.workDays.includes(date)) return "already-planned";
+  return null;
+}
+
+const findTodo = (data, id) => data.todos.find((t) => t.id === id);
+
+export function addWorkDay(data, todoId, date, today) {
+  const todo = findTodo(data, todoId);
+  if (!todo) return { ok: false, error: "not-found" };
+  const error = planError(todo, date, today);
+  if (error) return { ok: false, error };
+  todo.workDays = [...todo.workDays, date].sort();
+  return { ok: true };
+}
+
+export function removeWorkDay(data, todoId, date) {
+  const todo = findTodo(data, todoId);
+  if (!todo) return { ok: false, error: "not-found" };
+  if (!todo.workDays.includes(date)) return { ok: false, error: "not-planned" };
+  todo.workDays = todo.workDays.filter((d) => d !== date);
+  return { ok: true };
+}
+
+export function moveWorkDay(data, todoId, fromDate, toDate, today) {
+  const todo = findTodo(data, todoId);
+  if (!todo) return { ok: false, error: "not-found" };
+  if (!todo.workDays.includes(fromDate)) return { ok: false, error: "not-planned" };
+  const error = planError(todo, toDate, today);
+  if (error) return { ok: false, error };
+  todo.workDays = [...todo.workDays.filter((d) => d !== fromDate), toDate].sort();
+  return { ok: true };
+}
+
+export function unplanPast(data, todoId, today) {
+  const todo = findTodo(data, todoId);
+  if (!todo) return { ok: false, error: "not-found" };
+  todo.workDays = todo.workDays.filter((d) => d >= today);
+  return { ok: true };
+}
+
+export function setTodoDone(data, todoId, done, today) {
+  const todo = findTodo(data, todoId);
+  if (!todo) return { ok: false, error: "not-found" };
+  todo.done = done === true;
+  todo.doneOn = todo.done ? today : null;
+  return { ok: true };
 }
 
 export function addFocusSession(data, { courseId, minutes: mins, endedAt }, opts = {}) {

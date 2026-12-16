@@ -1,6 +1,6 @@
 // Study hub: exams, to-dos and the Pomodoro timer with its chime.
 import { localDateString, parseLocalDate, dateOrdinal } from "./ui.js";
-import { addFocusSession } from "./store.js";
+import { addFocusSession, setTodoDone } from "./store.js";
 
 const chimeStorageKey = "weekwise-pomodoro-chime-v1";
 
@@ -116,8 +116,7 @@ function renderTodos() {
     checkbox.setAttribute("aria-label", `Mark ${todo.title} as ${todo.done ? "incomplete" : "complete"}`);
     checkbox.addEventListener("change", () => {
       store.update(draft => {
-        const entry = draft.todos.find(item => item.id === todo.id);
-        if (entry) entry.done = checkbox.checked;
+        setTodoDone(draft, todo.id, checkbox.checked, localDateString(new Date()));
       });
     });
     const copy = document.createElement("div");

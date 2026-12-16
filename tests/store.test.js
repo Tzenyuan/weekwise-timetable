@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   DATA_KEY, V1_KEYS, emptyData, normalizeData, addCourse, updateCourse,
   ensureCourse, deleteCourse, addFocusSession, createStore, migrateV1,
+  canPlanOn, addWorkDay, removeWorkDay, moveWorkDay, unplanPast, setTodoDone,
 } from "../js/store.js";
 
 function fakeStorage(initial = {}) {
@@ -124,7 +125,7 @@ test("normalizeData survives bad input", () => {
   const d = normalizeData({ version: 2, exams: "x", classes: [{ courseId: "missing" }] });
   assert.deepEqual(d.exams, []);
   assert.deepEqual(d.classes, []);
-  assert.equal(d.version, 2);
+  assert.equal(d.version, 3);
   assert.doesNotThrow(() => normalizeData({ courses: [null, 5, "x", { name: {} }], classes: [null], notes: [[]], focusSessions: 3 }));
 });
 
@@ -284,7 +285,7 @@ function runMigrate(map, extra = {}) {
 test("migrateV1 groups classes into courses and converts the rest", () => {
   const { data, warnings } = runMigrate(v1Fixture());
   assert.deepEqual(warnings, []);
-  assert.equal(data.version, 2);
+  assert.equal(data.version, 3);
   assert.equal(data.courses.length, 2);
   assert.equal(data.courses[0].name, "Calculus II");
   assert.equal(data.courses[0].color, "#E36B2C");
@@ -417,7 +418,7 @@ test("migrateV1 lets only valid classes name and colour a course", () => {
 });
 
 test("createStore goes read-only on data saved by a newer version", () => {
-  const newer = { ...emptyData(), version: 3, courses: [{ id: "c1", name: "Future", color: "#E36B2C" }] };
+  const newer = { ...emptyData(), version: 4, courses: [{ id: "c1", name: "Future", color: "#E36B2C" }] };
   const text = JSON.stringify(newer);
   const storage = fakeStorage({ [DATA_KEY]: text });
   let newerCalls = 0;
@@ -438,7 +439,7 @@ test("a cross-tab change from a newer version makes the store read-only", () => 
   let newerCalls = 0;
   const store = createStore({ storage, onNewerVersion: () => { newerCalls += 1; } });
   assert.equal(store.isReadOnly(), false);
-  const newer = { ...emptyData(), version: 3, courses: [{ id: "c1", name: "Future", color: "#E36B2C" }] };
+  const newer = { ...emptyData(), version: 4, courses: [{ id: "c1", name: "Future", color: "#E36B2C" }] };
   const text = JSON.stringify(newer);
   storage.setItem(DATA_KEY, text);
   store.handleStorageEvent({ key: DATA_KEY, newValue: text });
@@ -460,4 +461,94 @@ test("createStore backs up unreadable saved data once before any write", () => {
   const backups = [...storage.map.keys()].filter((k) => k.includes("-corrupt-"));
   assert.equal(backups.length, 1);
   assert.equal(storage.getItem(backups[0]), "{not json");
+});
+
+const todoWith = (extra = {}) => ({ id: "t1", title: "E", deadline: "2026-12-18", done: false, courseId: null, workDays: [], doneOn: null, ...extra });
+const dataWith = (todo) => { const d = emptyData(); d.todos.push(todo); return d; };
+
+test("version 2 to-dos gain empty workDays and doneOn on load", () => {
+  const data = normalizeData({ version: 2, todos: [{ id: "t1", title: "Essay", deadline: "2026-12-18", done: true, courseId: null }] });
+  assert.equal(data.version, 3);
+  assert.deepEqual(data.todos[0].workDays, []);
+  assert.equal(data.todos[0].doneOn, null);
+});
+
+test("workDays keep only real dates, unique and sorted", () => {
+  const data = normalizeData({ todos: [{ id: "t1", title: "E", deadline: "", done: false, workDays: ["2026-12-17", "2026-02-30", "x", "2026-12-15", "2026-12-17"], doneOn: "nope" }] });
+  assert.deepEqual(data.todos[0].workDays, ["2026-12-15", "2026-12-17"]);
+  assert.equal(data.todos[0].doneOn, null);
+});
+
+test("canPlanOn: today up to the deadline; any day from today when overdue or no deadline", () => {
+  const t = (deadline) => ({ deadline, done: false, workDays: [] });
+  assert.equal(canPlanOn(t("2026-12-18"), "2026-12-16", "2026-12-16"), true);
+  assert.equal(canPlanOn(t("2026-12-18"), "2026-12-19", "2026-12-16"), false);
+  assert.equal(canPlanOn(t("2026-12-18"), "2026-12-15", "2026-12-16"), false);
+  assert.equal(canPlanOn(t("2026-12-10"), "2026-12-30", "2026-12-16"), true);
+  assert.equal(canPlanOn(t(""), "2027-03-01", "2026-12-16"), true);
+});
+
+test("addWorkDay refuses past, after-deadline, duplicate and done", () => {
+  const today = "2026-12-16";
+  const data = dataWith(todoWith({ workDays: ["2026-12-17"] }));
+  assert.deepEqual(addWorkDay(data, "nope", "2026-12-16", today), { ok: false, error: "not-found" });
+  assert.deepEqual(addWorkDay(data, "t1", "bad", today), { ok: false, error: "invalid-date" });
+  assert.deepEqual(addWorkDay(data, "t1", "2026-12-15", today), { ok: false, error: "past" });
+  assert.deepEqual(addWorkDay(data, "t1", "2026-12-19", today), { ok: false, error: "after-deadline" });
+  assert.deepEqual(addWorkDay(data, "t1", "2026-12-17", today), { ok: false, error: "already-planned" });
+  const doneData = dataWith(todoWith({ done: true }));
+  assert.deepEqual(addWorkDay(doneData, "t1", "2026-12-16", today), { ok: false, error: "done" });
+  assert.deepEqual(addWorkDay(data, "t1", "2026-12-16", today), { ok: true });
+  assert.deepEqual(data.todos[0].workDays, ["2026-12-16", "2026-12-17"]);
+});
+
+test("moveWorkDay moves one day and keeps the others", () => {
+  const data = emptyData();
+  data.todos.push({ id: "t1", title: "E", deadline: "2026-12-18", done: false, courseId: null, workDays: ["2026-12-16", "2026-12-17"], doneOn: null });
+  assert.deepEqual(moveWorkDay(data, "t1", "2026-12-16", "2026-12-18", "2026-12-16"), { ok: true });
+  assert.deepEqual(data.todos[0].workDays, ["2026-12-17", "2026-12-18"]);
+});
+
+test("moveWorkDay errors leave the work days unchanged", () => {
+  const data = dataWith(todoWith({ workDays: ["2026-12-16"] }));
+  assert.deepEqual(moveWorkDay(data, "t1", "2026-12-17", "2026-12-18", "2026-12-16"), { ok: false, error: "not-planned" });
+  assert.deepEqual(moveWorkDay(data, "t1", "2026-12-16", "2026-12-19", "2026-12-16"), { ok: false, error: "after-deadline" });
+  assert.deepEqual(moveWorkDay(data, "nope", "2026-12-16", "2026-12-17", "2026-12-16"), { ok: false, error: "not-found" });
+  assert.deepEqual(data.todos[0].workDays, ["2026-12-16"]);
+});
+
+test("removeWorkDay accepts a past day; unplanPast keeps today and later", () => {
+  const data = dataWith(todoWith({ workDays: ["2026-12-14", "2026-12-15", "2026-12-17"] }));
+  assert.deepEqual(removeWorkDay(data, "t1", "2026-12-14"), { ok: true });
+  assert.deepEqual(removeWorkDay(data, "t1", "2026-12-14"), { ok: false, error: "not-planned" });
+  assert.deepEqual(removeWorkDay(data, "nope", "2026-12-14"), { ok: false, error: "not-found" });
+  assert.deepEqual(unplanPast(data, "t1", "2026-12-16"), { ok: true });
+  assert.deepEqual(data.todos[0].workDays, ["2026-12-17"]);
+});
+
+test("setTodoDone records and clears doneOn, keeps workDays", () => {
+  const data = dataWith(todoWith({ workDays: ["2026-12-17"] }));
+  assert.deepEqual(setTodoDone(data, "t1", true, "2026-12-16"), { ok: true });
+  assert.equal(data.todos[0].done, true);
+  assert.equal(data.todos[0].doneOn, "2026-12-16");
+  assert.deepEqual(data.todos[0].workDays, ["2026-12-17"]);
+  assert.deepEqual(setTodoDone(data, "t1", false, "2026-12-16"), { ok: true });
+  assert.equal(data.todos[0].done, false);
+  assert.equal(data.todos[0].doneOn, null);
+  assert.deepEqual(data.todos[0].workDays, ["2026-12-17"]);
+  assert.deepEqual(setTodoDone(data, "nope", true, "2026-12-16"), { ok: false, error: "not-found" });
+});
+
+test("a version 2 store loads, saves as version 3, and a version 2 reader would be read-only", () => {
+  const v2 = { version: 2, todos: [{ id: "t1", title: "Essay", deadline: "2026-12-18", done: false, courseId: null }] };
+  const storage = fakeStorage({ [DATA_KEY]: JSON.stringify(v2) });
+  const store = createStore({ storage });
+  assert.equal(store.isReadOnly(), false);
+  assert.equal(store.update(() => {}), true);
+  const saved = JSON.parse(storage.getItem(DATA_KEY));
+  assert.equal(saved.version, 3);
+  assert.deepEqual(saved.todos[0].workDays, []);
+  // The existing newer-version guard is what makes a version 2 reader read-only on this data.
+  const newer = createStore({ storage: fakeStorage({ [DATA_KEY]: JSON.stringify({ version: 4 }) }) });
+  assert.equal(newer.isReadOnly(), true);
 });
