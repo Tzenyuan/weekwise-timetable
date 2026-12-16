@@ -2,7 +2,7 @@
 // All user text goes in through textContent.
 import { DAYS, PALETTE, localDateString, parseLocalDate, dateOrdinal, minutes } from "./ui.js";
 import { addCourse, updateCourse, deleteCourse } from "./store.js";
-import { focusMinutes, nextClass, nextClassLabel, comingUp } from "./selectors.js";
+import { focusMinutes, nextClass, nextClassLabel, comingUp, deleteCourseMessage } from "./selectors.js";
 import { openClassForm } from "./timetable.js";
 
 // Notes hooks. Notes is still a single note, so both just switch to the Notes tab.
@@ -352,7 +352,7 @@ export function init(context) {
     const course = courseById(currentCourseId);
     if (!course) return;
     const count = data.classes.filter(klass => klass.courseId === course.id).length;
-    if (!window.confirm(`Delete "${course.name}"? Its ${count} classes will be removed. Its exams, to-dos, notes and focus history will be kept without a course.`)) return;
+    if (!window.confirm(deleteCourseMessage(course.name, count))) return;
     const saved = store.update(draft => { deleteCourse(draft, course.id); });
     navigate("#courses");
     if (saved) showToast("Course deleted");

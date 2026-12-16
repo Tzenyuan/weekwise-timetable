@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { weekBounds, focusMinutes, nextClass, nextClassLabel, comingUp } from "../js/selectors.js";
+import { weekBounds, focusMinutes, nextClass, nextClassLabel, comingUp, deleteCourseMessage } from "../js/selectors.js";
 
 test("weekBounds: Sunday belongs to the week starting the previous Monday", () => {
   const { start, end } = weekBounds(new Date(2026, 11, 20, 23, 59));
@@ -93,4 +93,11 @@ test("comingUp: hides done to-dos and past exams, sorts by date then kind", () =
     { kind: "exam", id: "e1", title: "Midterm", date: "2027-01-12" },
     { kind: "todo", id: "t4", title: "Same day", date: "2027-01-12" },
   ]);
+});
+
+test("deleteCourseMessage: singular for one class, plural otherwise", () => {
+  const tail = "Its exams, to-dos, notes and focus history will be kept without a course.";
+  assert.equal(deleteCourseMessage("Calc", 0), `Delete "Calc"? Its 0 classes will be removed. ${tail}`);
+  assert.equal(deleteCourseMessage("Calc", 1), `Delete "Calc"? Its 1 class will be removed. ${tail}`);
+  assert.equal(deleteCourseMessage("Calc", 2), `Delete "Calc"? Its 2 classes will be removed. ${tail}`);
 });

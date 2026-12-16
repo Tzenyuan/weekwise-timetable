@@ -64,3 +64,9 @@ export function comingUp(data, courseId, today) {
   }
   return items.sort((a, b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind));
 }
+
+// The confirm text shown before deleting a course with `count` classes.
+export function deleteCourseMessage(name, count) {
+  const noun = count === 1 ? "class" : "classes";
+  return `Delete "${name}"? Its ${count} ${noun} will be removed. Its exams, to-dos, notes and focus history will be kept without a course.`;
+}
