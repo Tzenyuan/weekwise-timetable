@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { weekBounds, focusMinutes, nextClass, nextClassLabel, comingUp, deleteCourseMessage, noteText, groupNotes, searchNotes } from "../js/selectors.js";
+import { weekBounds, focusMinutes, nextClass, nextClassLabel, comingUp, deleteCourseMessage, noteText, groupNotes, searchNotes, pickOpenNoteId } from "../js/selectors.js";
 
 test("weekBounds: Sunday belongs to the week starting the previous Monday", () => {
   const { start, end } = weekBounds(new Date(2026, 11, 20, 23, 59));
@@ -143,4 +143,26 @@ test("searchNotes matches title or text, ignoring case, including code blocks", 
   assert.deepEqual(searchNotes(notes, "PRINT(").map((n) => n.id), ["n2"]);
   assert.deepEqual(searchNotes(notes, "  ").map((n) => n.id), ["n1", "n2", "n3"]);
   assert.deepEqual(searchNotes(notes, "").map((n) => n.id), ["n1", "n2", "n3"]);
+});
+
+test("pickOpenNoteId: another tab changing openNoteId does not move this tab off its note", () => {
+  const notes = [{ id: "a" }, { id: "b" }];
+  assert.equal(pickOpenNoteId({ requestedId: null, loadedId: "a", storedOpenId: "b", notes }), "a");
+});
+
+test("pickOpenNoteId: a note this tab asked for wins", () => {
+  const notes = [{ id: "a" }, { id: "b" }, { id: "c" }];
+  assert.equal(pickOpenNoteId({ requestedId: "c", loadedId: "a", storedOpenId: "b", notes }), "c");
+});
+
+test("pickOpenNoteId: first load starts from the stored open note", () => {
+  const notes = [{ id: "a" }, { id: "b" }];
+  assert.equal(pickOpenNoteId({ requestedId: null, loadedId: null, storedOpenId: "b", notes }), "b");
+});
+
+test("pickOpenNoteId: skips deleted notes and returns null when nothing fits", () => {
+  const notes = [{ id: "b" }];
+  assert.equal(pickOpenNoteId({ requestedId: "gone", loadedId: "a", storedOpenId: "b", notes }), "b");
+  assert.equal(pickOpenNoteId({ requestedId: null, loadedId: "a", storedOpenId: "x", notes }), null);
+  assert.equal(pickOpenNoteId({ requestedId: null, loadedId: null, storedOpenId: null, notes: [] }), null);
 });

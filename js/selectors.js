@@ -106,3 +106,11 @@ export function searchNotes(notes, query) {
     String(n.title ?? "").toLocaleLowerCase().includes(needle) ||
     noteText(n.content).toLocaleLowerCase().includes(needle));
 }
+
+// Which note a tab shows. Each tab keeps its own open note: a note this tab just asked for,
+// else the one already loaded here, else the saved open note (only matters on first load or
+// when the loaded note is gone). Returns null when none of them exists.
+export function pickOpenNoteId({ requestedId, loadedId, storedOpenId, notes }) {
+  const ids = new Set((notes ?? []).map((n) => n.id));
+  return [requestedId, loadedId, storedOpenId].find((id) => id && ids.has(id)) ?? null;
+}

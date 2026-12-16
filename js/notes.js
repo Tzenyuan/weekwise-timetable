@@ -3,7 +3,7 @@
 // only sanitised note HTML goes into the editor.
 import { sanitizeNoteHtml, htmlToMarkdown } from "./editor.js";
 import { hydrateCodeBlocks, serializeEditorHtml, attachCodeBlockEditing, insertCodeBlock, selectionIsInCode } from "./codeblocks.js";
-import { groupNotes, searchNotes } from "./selectors.js";
+import { groupNotes, searchNotes, pickOpenNoteId } from "./selectors.js";
 import { editedLabel } from "./ui.js";
 
 const NEW_TITLE = "Untitled note";
@@ -31,6 +31,7 @@ let data = null;
 let loadedId = null;     // the note shown in the editor
 let loadedStamp = null;  // its updatedAt when loaded or last saved here
 let noteSaveTimer = null;
+let requestedId = null;  // a note this tab asked to open; the open note is kept per tab
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -53,8 +54,7 @@ function setNoteHtml(html) {
   hydrateCodeBlocks(noteContentInput);
 }
 function loadIntoEditor(note) {
-  clearTimeout(noteSaveTimer);
-  noteSaveTimer = null;
+  flushSave(); // never drop a pending save
   loadedId = note.id;
   loadedStamp = note.updatedAt;
   noteTitleInput.value = note.title;
@@ -169,14 +169,14 @@ function renderList() {
 function sync(next, meta = {}) {
   data = next;
   const fromOtherTab = meta.source === "other-tab";
-  // Another tab may have a different note open; keep ours if it still exists.
-  const candidates = fromOtherTab ? [loadedId, data.openNoteId] : [data.openNoteId, loadedId];
-  const targetId = candidates.find(id => id && noteById(id)) || listOrder()[0] || null;
+  // Each tab keeps its own open note; another tab opening a different one doesn't move this tab.
+  const targetId = pickOpenNoteId({ requestedId, loadedId, storedOpenId: data.openNoteId, notes: data.notes })
+    || listOrder()[0] || null;
+  requestedId = null;
   const note = targetId ? noteById(targetId) : null;
 
   if (!note) {
-    clearTimeout(noteSaveTimer);
-    noteSaveTimer = null;
+    flushSave();
     loadedId = null;
     loadedStamp = null;
     openBox.hidden = true;
@@ -187,9 +187,11 @@ function sync(next, meta = {}) {
     emptyBox.hidden = true;
     layout.classList.remove("is-empty");
     // Reload the editor only when the open note changed, or another tab edited it,
-    // so typing in this tab is never overwritten by its own saves.
-    if (note.id !== loadedId || (fromOtherTab && note.updatedAt !== loadedStamp)) loadIntoEditor(note);
-    else loadedStamp = note.updatedAt;
+    // so typing in this tab is never overwritten by its own saves. While a save of local
+    // typing is pending, keep the local text; that save then wins.
+    const editedElsewhere = fromOtherTab && note.updatedAt !== loadedStamp;
+    if (note.id !== loadedId || (editedElsewhere && noteSaveTimer === null)) loadIntoEditor(note);
+    else if (!editedElsewhere) loadedStamp = note.updatedAt;
     renderOpenMeta(note);
   }
   renderList();
@@ -201,10 +203,12 @@ function setView(view) {
 
 export function openNote(noteId) {
   flushSave();
-  if (noteById(noteId) && data.openNoteId !== noteId) {
-    store.update(draft => { draft.openNoteId = noteId; });
-  } else if (noteById(noteId) && loadedId !== noteId) {
-    sync(store.get(), { source: "local" });
+  if (noteById(noteId)) {
+    requestedId = noteId;
+    // Remember it as the starting note for the next page load.
+    if (data.openNoteId !== noteId) store.update(draft => { draft.openNoteId = noteId; });
+    // Not consumed when nothing was saved (read-only data): show it anyway.
+    if (requestedId !== null) sync(store.get(), { source: "local" });
   }
   noteMenu.open = false;
   setView("note");
@@ -216,6 +220,7 @@ export function createNote({ courseId = null } = {}) {
   let id = null;
   store.update((draft, { newId, now }) => {
     id = newId("n");
+    requestedId = id;
     const stamp = now().toISOString();
     draft.notes.push({ id, title: NEW_TITLE, content: "", courseId: courseId ?? null, createdAt: stamp, updatedAt: stamp });
     draft.openNoteId = id;
@@ -242,10 +247,12 @@ function deleteOpenNote() {
   const order = listOrder();
   const index = order.indexOf(note.id);
   const nextId = order[index + 1] ?? order[index - 1] ?? null;
+  requestedId = nextId;
   store.update(draft => {
     draft.notes = draft.notes.filter(item => item.id !== note.id);
     draft.openNoteId = nextId;
   });
+  requestedId = null;
   showToast("Note deleted");
 }
 
