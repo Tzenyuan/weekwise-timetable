@@ -2,6 +2,7 @@
 import { init as initTimetable } from "./timetable.js";
 import { init as initStudy } from "./study.js";
 import { init as initNotes } from "./notes.js";
+import { init as initCourses, showCourses } from "./courses.js";
 import { createStore } from "./store.js";
 import { markdownToSafeHtml } from "./editor.js";
 
@@ -40,19 +41,41 @@ function savePreference(key, value) {
 
 const pages = {
   planner: ["planner-page", "planner-tab", "#timetable"],
+  courses: ["courses-page", "courses-tab", "#courses"],
   study: ["study-page", "study-tab", "#study-hub"],
   notes: ["notes-page", "notes-tab", "#notes"]
 };
-const pagesByHash = { "#study-hub": "study", "#notes": "notes" };
+const pagesByHash = { "#study-hub": "study", "#notes": "notes", "#courses": "courses" };
 
-function showPage(page) {
+// "#courses/<id>" opens a course page; anything unknown falls back to the timetable.
+function parseHash(hash) {
+  const match = /^#courses\/(.+)$/.exec(hash);
+  if (match) {
+    let courseId = null;
+    try { courseId = decodeURIComponent(match[1]); } catch { courseId = null; }
+    return { page: "courses", courseId };
+  }
+  return { page: pagesByHash[hash] || "planner", courseId: null };
+}
+
+function showPage(page, courseId = null) {
   const selectedPage = pages[page] ? page : "planner";
   Object.entries(pages).forEach(([name, [pageId, tabId]]) => {
     document.getElementById(pageId).hidden = name !== selectedPage;
     document.getElementById(tabId).setAttribute("aria-selected", String(name === selectedPage));
   });
-  const nextHash = pages[selectedPage][2];
+  let nextHash = pages[selectedPage][2];
+  if (selectedPage === "courses" && showCourses(courseId)) nextHash = `#courses/${encodeURIComponent(courseId)}`;
   if (window.location.hash !== nextHash) window.history.replaceState(null, "", nextHash);
+}
+function route() {
+  const { page, courseId } = parseHash(window.location.hash);
+  showPage(page, courseId);
+}
+// In-app navigation: adds a history entry, then shows the page straight away.
+function navigate(hash) {
+  if (window.location.hash !== hash) window.history.pushState(null, "", hash);
+  route();
 }
 
 // onOldVersion is a no-op until the old-version banner is wired in a later task.
@@ -69,7 +92,7 @@ store.subscribe((data, meta) => {
 });
 window.addEventListener("storage", event => store.handleStorageEvent({ key: event.key, newValue: event.newValue }));
 
-const context = { store, showToast, setSaveStatus, readPreference, savePreference };
+const context = { store, showToast, setSaveStatus, readPreference, savePreference, navigate };
 
 const savedTheme = readPreference(themeStorageKey);
 if (themes.includes(savedTheme)) {
@@ -90,9 +113,11 @@ window.addEventListener("storage", event => {
 initTimetable(context);
 initStudy(context);
 initNotes(context);
+initCourses(context);
 
-document.getElementById("planner-tab").addEventListener("click", () => showPage("planner"));
-document.getElementById("study-tab").addEventListener("click", () => showPage("study"));
-document.getElementById("notes-tab").addEventListener("click", () => showPage("notes"));
-window.addEventListener("hashchange", () => showPage(pagesByHash[window.location.hash] || "planner"));
-showPage(pagesByHash[window.location.hash] || "planner");
+document.getElementById("planner-tab").addEventListener("click", () => navigate("#timetable"));
+document.getElementById("courses-tab").addEventListener("click", () => navigate("#courses"));
+document.getElementById("study-tab").addEventListener("click", () => navigate("#study-hub"));
+document.getElementById("notes-tab").addEventListener("click", () => navigate("#notes"));
+window.addEventListener("hashchange", route);
+route();

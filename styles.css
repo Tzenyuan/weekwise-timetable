@@ -348,6 +348,95 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .chime-preview-button:hover { background: var(--pop); color: var(--pop-ink); }
 .chime-preview-button:active { transform: translate(2px, 2px); box-shadow: none; }
 
+/* ---------- courses ---------- */
+#courses-page [hidden] { display: none !important; }
+.course-form-panel { max-width: 720px; margin-bottom: 26px; }
+.field-optional { margin-left: 4px; color: var(--muted); font-size: 11px; font-weight: 600; }
+.course-form-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.course-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 22px; }
+.course-block {
+  display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 18px 18px 16px 26px;
+  border: var(--bw) solid var(--line); background: color-mix(in srgb, var(--course-color) var(--tile-mix), var(--paper));
+  color: var(--ink); text-decoration: none; box-shadow: inset 10px 0 0 var(--course-color), var(--sh);
+  transition: transform .1s, box-shadow .1s;
+}
+.course-block:hover { transform: translate(-2px, -2px); box-shadow: inset 10px 0 0 var(--course-color), var(--sh-lg); }
+.course-block:active { transform: translate(3px, 3px); box-shadow: inset 10px 0 0 var(--course-color), 2px 2px 0 var(--shadow-color); }
+.course-block-name { font-size: 20px; font-weight: 900; font-stretch: var(--wide); letter-spacing: -.4px; line-height: 1.15; overflow-wrap: anywhere; }
+.course-block-code { width: fit-content; padding: 1px 7px; border: var(--bw-sm) solid var(--line); background: var(--paper); font-size: 12px; font-weight: 800; overflow-wrap: anywhere; }
+.course-block-meta { display: grid; gap: 2px; margin-top: 6px; font-size: 13px; font-weight: 700; }
+.course-empty {
+  grid-column: 1 / -1; display: grid; justify-items: center; gap: 8px; padding: 36px 22px; text-align: center;
+  border: var(--bw-sm) dashed var(--line); background: var(--paper);
+}
+.course-empty-icon { font-size: 28px; }
+.course-empty-title { margin: 0; font-size: 20px; font-weight: 900; font-stretch: var(--wide); }
+.course-empty-copy { max-width: 440px; margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.course-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 10px; }
+.course-empty-actions a { text-decoration: none; }
+
+.course-detail-head { padding: 30px 0 26px; }
+.course-back {
+  display: inline-block; margin-bottom: 16px; padding: 4px 10px;
+  border: var(--bw-sm) solid var(--line); background: var(--paper); color: var(--ink); box-shadow: 2px 2px 0 var(--shadow-color);
+  font-size: 13px; font-weight: 800; text-decoration: none;
+}
+.course-back:hover { background: var(--pop); color: var(--pop-ink); }
+.course-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 22px 24px;
+  border: var(--bw) solid var(--line); border-left: 14px solid var(--course-color); background: var(--paper); box-shadow: var(--sh);
+}
+.course-head-main { min-width: 0; }
+.course-head-name { font-size: clamp(30px, 4.4vw, 52px); letter-spacing: -1.2px; line-height: 1; overflow-wrap: anywhere; }
+.course-head-details { margin: 10px 0 0; color: var(--muted); font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+.course-head-side { display: flex; flex-direction: column; align-items: flex-end; gap: 14px; flex: 0 1 auto; }
+.course-next-tag {
+  padding: 5px 10px; border: var(--bw-sm) solid var(--line); background: var(--pop); color: var(--pop-ink);
+  font-size: 13px; font-weight: 800; transform: rotate(-1.5deg); overflow-wrap: anywhere;
+}
+.course-head-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; }
+.course-delete-button:hover { background: var(--danger); color: #fff; }
+
+.course-dash { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px; align-items: start; }
+.dash-box { min-width: 0; padding: 22px; border: var(--bw) solid var(--line); background: var(--paper); box-shadow: var(--sh); }
+.dash-box h2 { margin: 0 0 12px; font-size: 20px; font-weight: 900; font-stretch: var(--wide); letter-spacing: -.4px; }
+.dash-rows { display: grid; }
+.dash-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 10px 4px;
+  border: 0; border-top: 1px solid var(--grid-line); background: transparent; color: var(--ink); text-align: left; font-size: 14px;
+}
+.dash-row:first-child { border-top: 0; }
+.dash-row-button:hover { background: color-mix(in srgb, var(--pop) 45%, var(--paper)); }
+.dash-row-main { display: grid; min-width: 0; }
+.dash-row-inline { display: flex; align-items: center; gap: 8px; }
+.dash-row-title { min-width: 0; font-weight: 800; overflow-wrap: anywhere; }
+.dash-row-sub { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.dash-row-when { flex: 0 0 auto; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.dash-tag { flex: 0 0 auto; padding: 1px 6px; border: var(--bw-sm) solid var(--line); font-size: 11px; font-weight: 800; }
+.dash-tag-todo { background: var(--paper); color: var(--ink); }
+.dash-tag-exam { background: var(--pop); color: var(--pop-ink); }
+.dash-empty { margin: 0; padding: 4px 0 8px; color: var(--muted); font-size: 13px; }
+.dash-add {
+  width: 100%; margin-top: 12px; padding: 9px; border: var(--bw-sm) dashed var(--line); background: var(--paper); color: var(--ink);
+  font-size: 13px; font-weight: 800; transition: background .1s;
+}
+.dash-add:hover { border-style: solid; background: var(--pop); color: var(--pop-ink); }
+.dash-item-form { display: grid; gap: 10px; margin-top: 14px; padding-top: 14px; border-top: var(--bw-sm) solid var(--line); }
+.dash-kind { display: flex; gap: 16px; font-size: 13px; font-weight: 700; }
+.dash-kind label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.dash-kind input { accent-color: var(--accent); }
+.dash-item-form input[type="text"], .dash-item-form input[type="date"] {
+  width: 100%; height: 42px; padding: 0 11px; border: var(--bw-sm) solid var(--line); border-radius: 0; outline: none;
+  background: var(--paper); color: var(--ink); font-size: 14px;
+}
+.dash-item-form input:focus { box-shadow: 3px 3px 0 var(--accent); }
+.dash-item-form .form-error { margin: 0; }
+.dash-focus-total { font-size: 40px; font-weight: 900; font-stretch: var(--wide); letter-spacing: -1px; line-height: 1; }
+.dash-goal { margin-top: 14px; }
+.dash-goal-bar { height: 20px; overflow: hidden; border: var(--bw-sm) solid var(--line); background: var(--paper); }
+.dash-goal-fill { height: 100%; width: 0; background: var(--course-color, var(--accent)); transition: width .4s ease-out; }
+.dash-goal-label { margin: 8px 0 0; font-size: 13px; font-weight: 700; }
+
 /* ---------- notes ---------- */
 .notes-hero { align-items: end; }
 .notes-save-status {
@@ -470,6 +559,11 @@ input[type="checkbox"] { accent-color: var(--accent); }
   .semester-progress-label { min-width: auto; }
   .study-grid { grid-template-columns: 1fr; gap: 22px; }
   .study-card.wide { grid-column: auto; }
+  .course-dash { grid-template-columns: 1fr; gap: 22px; }
+  .course-head { flex-direction: column; align-items: stretch; padding: 18px; }
+  .course-head-side { align-items: flex-start; }
+  .course-head-actions { align-self: stretch; justify-content: flex-start; }
+  .course-detail-head { padding: 22px 0 20px; }
   .notes-hero { display: flex; align-items: start; flex-direction: column; gap: 14px; }
   .notes-toolbar { align-items: stretch; flex-direction: column; }
   .note-title-field { width: 100%; }
@@ -486,7 +580,11 @@ input[type="checkbox"] { accent-color: var(--accent); }
   .hero-actions .button { flex: 1; padding: 11px 10px; }
   .week-label { font-size: 15px; }
   .notes-downloads { flex-direction: column; }
-  .study-card, .form-panel, .semester-panel { padding: 18px; }
+  .study-card, .form-panel, .semester-panel, .dash-box { padding: 18px; }
+  .app-tabs { gap: 6px; }
+  .app-tab { padding: 10px 4px; font-size: 12px; }
+  .course-form-panel .field-row { grid-template-columns: 1fr; gap: 0; }
+  .course-head-actions .button { flex: 1; padding: 11px 8px; white-space: nowrap; }
 }
 
 /* ---------- print (kept plain for the PDF export) ---------- */

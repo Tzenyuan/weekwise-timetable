@@ -30,6 +30,7 @@
 
       <nav class="app-tabs" role="tablist" aria-label="Weekwise sections">
         <button class="app-tab" id="planner-tab" type="button" role="tab" aria-controls="planner-page" aria-selected="true">Timetable</button>
+        <button class="app-tab" id="courses-tab" type="button" role="tab" aria-controls="courses-page" aria-selected="false">Courses</button>
         <button class="app-tab" id="study-tab" type="button" role="tab" aria-controls="study-page" aria-selected="false">Study hub</button>
         <button class="app-tab" id="notes-tab" type="button" role="tab" aria-controls="notes-page" aria-selected="false">Notes</button>
       </nav>
@@ -167,6 +168,118 @@
           </aside>
         </div>
         </div>
+
+        <section class="app-page" id="courses-page" role="tabpanel" aria-labelledby="courses-tab" hidden>
+          <div class="hero" id="courses-list-head">
+            <div>
+              <p class="eyebrow">Everything for each class</p>
+              <h1>Courses</h1>
+              <p class="hero-copy">Classes, exams, to-dos, notes and focus time, gathered by course.</p>
+            </div>
+            <div class="hero-actions">
+              <button class="button button-primary" id="add-course-button" type="button"><span class="button-icon">+</span>Add course</button>
+            </div>
+          </div>
+
+          <div class="course-detail-head" id="course-detail-head" hidden>
+            <a class="course-back" href="#courses">← All courses</a>
+            <header class="course-head" id="course-head">
+              <div class="course-head-main">
+                <h1 class="course-head-name" id="course-head-name"></h1>
+                <p class="course-head-details" id="course-head-details"></p>
+              </div>
+              <div class="course-head-side">
+                <span class="course-next-tag" id="course-next-tag"></span>
+                <div class="course-head-actions">
+                  <button class="button button-secondary" id="edit-course-button" type="button">Edit course</button>
+                  <button class="button button-secondary course-delete-button" id="delete-course-page-button" type="button">Delete course</button>
+                </div>
+              </div>
+            </header>
+          </div>
+
+          <section class="form-panel course-form-panel" id="course-form-panel" aria-labelledby="cf-title" hidden>
+            <div class="panel-heading">
+              <h2 id="cf-title">Add a course</h2><span class="heading-icon">✳</span>
+            </div>
+            <form id="cf-form" novalidate>
+              <div class="field">
+                <label for="cf-name">Course name</label>
+                <input id="cf-name" name="name" placeholder="e.g. Calculus II" autocomplete="off" />
+              </div>
+              <div class="field">
+                <label id="cf-color-label">Course color</label>
+                <div class="course-color-picker" id="cf-palette" role="radiogroup" aria-labelledby="cf-color-label"></div>
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <label for="cf-code">Code <span class="field-optional">optional</span></label>
+                  <input id="cf-code" name="code" placeholder="e.g. MATH 202" maxlength="40" autocomplete="off" />
+                </div>
+                <div class="field">
+                  <label for="cf-instructor">Instructor <span class="field-optional">optional</span></label>
+                  <input id="cf-instructor" name="instructor" placeholder="e.g. Dr. Lee" maxlength="80" autocomplete="off" />
+                </div>
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <label for="cf-credits">Credits <span class="field-optional">optional</span></label>
+                  <input id="cf-credits" name="credits" type="number" min="0" max="30" step="any" inputmode="decimal" placeholder="e.g. 4" />
+                </div>
+                <div class="field">
+                  <label for="cf-goal">Weekly focus goal (hours) <span class="field-optional">optional</span></label>
+                  <input id="cf-goal" name="focusGoalHours" type="number" min="0" max="168" step="any" inputmode="decimal" placeholder="e.g. 5" />
+                </div>
+              </div>
+              <p class="form-error" id="cf-error" role="alert"></p>
+              <div class="course-form-actions">
+                <button class="button button-primary" type="submit" id="cf-submit">Add course</button>
+                <button class="button button-secondary" type="button" id="cf-cancel">Cancel</button>
+              </div>
+            </form>
+          </section>
+
+          <div class="course-list" id="course-list"></div>
+
+          <div class="course-dash" id="course-dash" hidden>
+            <section class="dash-box" aria-labelledby="dash-classes-heading">
+              <h2 id="dash-classes-heading">Classes</h2>
+              <div class="dash-rows" id="dash-classes"></div>
+              <button class="dash-add" id="dash-add-class" type="button">+ Add class</button>
+            </section>
+            <section class="dash-box" aria-labelledby="dash-coming-heading">
+              <h2 id="dash-coming-heading">Coming up</h2>
+              <div class="dash-rows" id="dash-coming"></div>
+              <button class="dash-add" id="dash-add-item" type="button" aria-expanded="false" aria-controls="dash-item-form">+ Add exam or to-do</button>
+              <form class="dash-item-form" id="dash-item-form" novalidate hidden>
+                <div class="dash-kind" role="radiogroup" aria-label="Add">
+                  <label><input type="radio" name="dash-kind" value="todo" checked /> To-do</label>
+                  <label><input type="radio" name="dash-kind" value="exam" /> Exam</label>
+                </div>
+                <input id="dash-item-title" type="text" placeholder="What needs to get done?" maxlength="100" aria-label="Title" />
+                <input id="dash-item-date" type="date" aria-label="Date" />
+                <p class="form-error" id="dash-item-error" role="alert"></p>
+                <div class="course-form-actions">
+                  <button class="button button-primary" type="submit" id="dash-item-submit">Add to-do</button>
+                  <button class="button button-secondary" type="button" id="dash-item-cancel">Cancel</button>
+                </div>
+              </form>
+            </section>
+            <section class="dash-box" aria-labelledby="dash-notes-heading">
+              <h2 id="dash-notes-heading">Notes</h2>
+              <div class="dash-rows" id="dash-notes"></div>
+              <button class="dash-add" id="dash-new-note" type="button">+ New note</button>
+            </section>
+            <section class="dash-box" aria-labelledby="dash-focus-heading">
+              <h2 id="dash-focus-heading">Focus this week</h2>
+              <div class="dash-focus-total" id="dash-focus-total">0m</div>
+              <div class="dash-goal" id="dash-goal" hidden>
+                <div class="dash-goal-bar" id="dash-goal-bar" role="progressbar" aria-label="Weekly focus goal" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="dash-goal-fill" id="dash-goal-fill"></div></div>
+                <p class="dash-goal-label" id="dash-goal-label"></p>
+              </div>
+            </section>
+          </div>
+        </section>
 
         <section class="app-page" id="study-page" role="tabpanel" aria-labelledby="study-tab" hidden>
           <div class="hero">

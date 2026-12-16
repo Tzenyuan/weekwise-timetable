@@ -28,6 +28,7 @@ let showToast;
 let setSaveStatus;
 let savePreference;
 let store;
+let navigate = () => {};
 let data = null;
 let editingId = null;
 let weekOffset = 0;
@@ -245,6 +246,22 @@ function editCourse(id) {
   courseName.focus();
   if (window.matchMedia("(max-width: 760px)").matches) document.querySelector(".form-panel").scrollIntoView({ behavior: "smooth", block: "center" });
 }
+// Opens the class form on the Timetable tab: editing a class, or a new class for a course.
+export function openClassForm({ classId, courseId } = {}) {
+  navigate("#timetable");
+  if (classId && data.classes.some(klass => klass.id === classId)) {
+    editCourse(classId);
+  } else {
+    resetForm();
+    const course = data.courses.find(item => item.id === courseId);
+    if (course) {
+      courseName.value = course.name;
+      chooseCourseColor(course.color);
+    }
+    (course ? courseVenue : courseName).focus();
+  }
+  if (window.matchMedia("(max-width: 1150px)").matches) document.querySelector(".form-panel").scrollIntoView({ behavior: "smooth", block: "center" });
+}
 function updateWeekendOptions() {
   [...courseDay.options].forEach(option => {
     if (Number(option.value) >= 5) {
@@ -343,6 +360,7 @@ export function init(context) {
   setSaveStatus = context.setSaveStatus;
   savePreference = context.savePreference;
   store = context.store;
+  navigate = context.navigate;
   data = store.get();
   weekendToggle.checked = context.readPreference(weekendStorageKey) === "true";
   const semesterSettings = loadSemesterSettings();
