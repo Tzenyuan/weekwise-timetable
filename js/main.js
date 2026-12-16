@@ -3,6 +3,7 @@ import { init as initTimetable } from "./timetable.js";
 import { init as initStudy } from "./study.js";
 import { init as initNotes } from "./notes.js";
 import { init as initCourses, showCourses } from "./courses.js";
+import { init as initToday, showToday } from "./today.js";
 import { createStore } from "./store.js";
 import { markdownToSafeHtml } from "./editor.js";
 
@@ -43,14 +44,15 @@ function savePreference(key, value) {
 }
 
 const pages = {
+  today: ["today-page", "today-tab", "#today"],
   planner: ["planner-page", "planner-tab", "#timetable"],
   courses: ["courses-page", "courses-tab", "#courses"],
   study: ["study-page", "study-tab", "#study-hub"],
   notes: ["notes-page", "notes-tab", "#notes"]
 };
-const pagesByHash = { "#study-hub": "study", "#notes": "notes", "#courses": "courses" };
+const pagesByHash = { "#today": "today", "#timetable": "planner", "#study-hub": "study", "#notes": "notes", "#courses": "courses" };
 
-// "#courses/<id>" opens a course page; anything unknown falls back to the timetable.
+// "#courses/<id>" opens a course page; anything unknown falls back to Today.
 function parseHash(hash) {
   const match = /^#courses\/(.+)$/.exec(hash);
   if (match) {
@@ -58,15 +60,16 @@ function parseHash(hash) {
     try { courseId = decodeURIComponent(match[1]); } catch { courseId = null; }
     return { page: "courses", courseId };
   }
-  return { page: pagesByHash[hash] || "planner", courseId: null };
+  return { page: pagesByHash[hash] || "today", courseId: null };
 }
 
 function showPage(page, courseId = null) {
-  const selectedPage = pages[page] ? page : "planner";
+  const selectedPage = pages[page] ? page : "today";
   Object.entries(pages).forEach(([name, [pageId, tabId]]) => {
     document.getElementById(pageId).hidden = name !== selectedPage;
     document.getElementById(tabId).setAttribute("aria-selected", String(name === selectedPage));
   });
+  if (selectedPage === "today") showToday();
   let nextHash = pages[selectedPage][2];
   if (selectedPage === "courses" && showCourses(courseId)) nextHash = `#courses/${encodeURIComponent(courseId)}`;
   if (window.location.hash !== nextHash) window.history.replaceState(null, "", nextHash);
@@ -131,7 +134,9 @@ initTimetable(context);
 initStudy(context);
 initNotes(context);
 initCourses(context);
+initToday(context);
 
+document.getElementById("today-tab").addEventListener("click", () => navigate("#today"));
 document.getElementById("planner-tab").addEventListener("click", () => navigate("#timetable"));
 document.getElementById("courses-tab").addEventListener("click", () => navigate("#courses"));
 document.getElementById("study-tab").addEventListener("click", () => navigate("#study-hub"));

@@ -37,13 +37,32 @@
       </div>
 
       <nav class="app-tabs" role="tablist" aria-label="Weekwise sections">
-        <button class="app-tab" id="planner-tab" type="button" role="tab" aria-controls="planner-page" aria-selected="true">Timetable</button>
+        <button class="app-tab" id="today-tab" type="button" role="tab" aria-controls="today-page" aria-selected="true">Today</button>
+        <button class="app-tab" id="planner-tab" type="button" role="tab" aria-controls="planner-page" aria-selected="false">Timetable</button>
         <button class="app-tab" id="courses-tab" type="button" role="tab" aria-controls="courses-page" aria-selected="false">Courses</button>
         <button class="app-tab" id="study-tab" type="button" role="tab" aria-controls="study-page" aria-selected="false">Study hub</button>
         <button class="app-tab" id="notes-tab" type="button" role="tab" aria-controls="notes-page" aria-selected="false">Notes</button>
       </nav>
       <main>
-        <div class="app-page" id="planner-page" role="tabpanel" aria-labelledby="planner-tab">
+        <section class="app-page" id="today-page" role="tabpanel" aria-labelledby="today-tab" hidden>
+          <div class="hero">
+            <div>
+              <p class="eyebrow">Your day at a glance</p>
+              <h1 id="today-heading">Today</h1>
+            </div>
+          </div>
+          <div class="today-next" id="today-next"></div>
+          <p class="today-empty" id="today-empty" hidden>Nothing on today. Plan your week below.</p>
+          <div class="today-grid">
+            <section class="today-box" id="today-classes"></section>
+            <section class="today-box" id="today-lists"></section>
+            <section class="today-box" id="today-exams"></section>
+            <section class="today-box" id="today-focus"></section>
+          </div>
+          <div id="today-board"></div>
+        </section>
+
+        <div class="app-page" id="planner-page" role="tabpanel" aria-labelledby="planner-tab" hidden>
         <section class="hero">
           <div>
             <p class="eyebrow">Your week, in sync</p>

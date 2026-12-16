@@ -645,6 +645,49 @@ input[type="checkbox"] { accent-color: var(--accent); }
 }
 .toast.visible { opacity: 1; transform: translate(-50%, 0); }
 
+/* ---------- today ---------- */
+.today-next {
+  display: flex; align-items: center; gap: 18px; margin-bottom: 26px; padding: 20px 22px;
+  border: var(--bw) solid var(--line); background: var(--pop-surface); color: var(--pop-surface-ink); box-shadow: var(--sh);
+}
+.today-next-tag { flex: 0 0 auto; padding: 2px 8px; border: var(--bw-sm) solid var(--line); background: var(--paper); color: var(--ink); font-size: 12px; font-weight: 900; text-transform: uppercase; letter-spacing: .08em; }
+.today-next-main { display: grid; gap: 4px; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; font: inherit; }
+button.today-next-main { cursor: pointer; }
+.today-next-title { font-size: 22px; font-weight: 900; overflow-wrap: anywhere; }
+.today-next-detail { font-size: 14px; font-weight: 700; }
+.today-next-line { margin: 0; font-size: 18px; font-weight: 800; }
+.today-empty { margin: 0 0 26px; padding: 14px 18px; border: var(--bw-sm) dashed var(--line); font-weight: 700; }
+.today-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px; align-items: start; margin-bottom: 26px; }
+.today-box { min-width: 0; padding: 22px; border: var(--bw) solid var(--line); background: var(--paper); box-shadow: var(--sh); }
+.today-box-title { margin: 0 0 12px; font-size: 20px; font-weight: 900; font-stretch: var(--wide); letter-spacing: -.4px; }
+.today-group-title { margin: 14px 0 4px; color: var(--muted); font-size: 12px; font-weight: 900; text-transform: uppercase; letter-spacing: .08em; }
+.today-box-title + .today-group-title { margin-top: 0; }
+.today-none { margin: 0; color: var(--muted); font-size: 14px; }
+.today-rows { display: grid; }
+.today-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 8px 10px 10px; border: 0;
+  border-top: 1px solid var(--grid-line); border-left: 5px solid var(--row-color, var(--muted));
+  background: transparent; color: var(--ink); text-align: left; font: inherit; font-size: 14px;
+}
+.today-rows > .today-row:first-child { border-top: 0; }
+button.today-row { cursor: pointer; }
+button.today-row:hover, .today-row-link:hover { background: color-mix(in srgb, var(--pop) 45%, var(--paper)); }
+.today-class[data-state="done"] { opacity: .5; }
+.today-class[data-state="now"] { background: color-mix(in srgb, var(--pop) 35%, var(--paper)); font-weight: 800; }
+.today-mark { flex: 0 0 1.2em; text-align: center; font-weight: 900; }
+.today-row-time { flex: 0 0 auto; font-weight: 800; font-variant-numeric: tabular-nums; }
+.today-row-main { display: grid; flex: 1 1 auto; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; font: inherit; }
+.today-row-link { cursor: pointer; }
+.today-row-title { font-weight: 800; overflow-wrap: anywhere; }
+.today-row-sub { color: var(--muted); font-size: 12px; }
+.today-row-when { flex: 0 0 auto; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.today-check { flex: 0 0 auto; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.today-focus-total { margin: 0; font-size: 40px; font-weight: 900; font-stretch: var(--wide); }
+@media (max-width: 760px) {
+  .today-grid { grid-template-columns: 1fr; gap: 18px; }
+  .today-next { flex-direction: column; align-items: flex-start; gap: 10px; }
+}
+
 /* ---------- motion ----------
    Hard shadows make motion physical: things lift towards the pointer, press flat into
    their shadow, and spring back a touch on release. The press itself is near-instant. */
@@ -655,7 +698,7 @@ body {
 .button, .app-tab, .nav-button, .today-button, .chime-preview-button, .note-format-button,
 .code-block-copy, .notes-back, .course-back, .course-delete-button, .course-block, .course-card,
 .course-color-swatch, .dash-add, .dash-row-button, .notes-item, .note-menu-item,
-.exam-remove, .todo-remove, .old-version-banner button {
+.exam-remove, .todo-remove, .old-version-banner button, button.today-row, .today-row-link, button.today-next-main {
   transition:
     transform .24s var(--ease-spring),
     box-shadow .24s var(--ease-spring),
@@ -664,7 +707,7 @@ body {
 :is(.button, .app-tab, .nav-button, .today-button, .chime-preview-button, .note-format-button,
 .code-block-copy, .notes-back, .course-back, .course-delete-button, .course-block, .course-card,
 .course-color-swatch, .dash-add, .dash-row-button, .notes-item, .note-menu-item,
-.exam-remove, .todo-remove, .old-version-banner button):active {
+.exam-remove, .todo-remove, .old-version-banner button, button.today-row, .today-row-link, button.today-next-main):active {
   transition-duration: .06s, .06s, .18s, .18s, .18s;
 }
 .app-tab:not([aria-selected="true"]):hover { transform: translate(-2px, -2px); box-shadow: var(--sh); }
