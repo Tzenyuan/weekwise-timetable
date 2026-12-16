@@ -265,6 +265,11 @@ test("plannedDaysLabel", () => {
   assert.equal(plannedDaysLabel({ workDays: ["2026-12-15", "2026-12-17", "2026-12-18"] }, t), "planned Thu, Fri");
   assert.equal(plannedDaysLabel({ workDays: ["2026-12-15"] }, t), "");
   assert.equal(plannedDaysLabel({ workDays: ["2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"] }, t), "planned Wed, Thu, Fri +2");
+  // later weeks add the day of month; the week runs Monday to Sunday
+  assert.equal(plannedDaysLabel({ workDays: ["2026-12-17", "2026-12-29"] }, t), "planned Thu, Tue 29");
+  assert.equal(plannedDaysLabel({ workDays: ["2026-12-20", "2026-12-21"] }, t), "planned Sun, Mon 21");
+  // done to-dos show no plan
+  assert.equal(plannedDaysLabel({ done: true, workDays: ["2026-12-17"] }, t), "");
 });
 
 // ---- planner board ----

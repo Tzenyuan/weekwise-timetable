@@ -274,6 +274,7 @@ export function unplanPast(data, todoId, today) {
 export function setTodoDone(data, todoId, done, today) {
   const todo = findTodo(data, todoId);
   if (!todo) return { ok: false, error: "not-found" };
+  if (todo.done === (done === true)) return { ok: true };
   todo.done = done === true;
   todo.doneOn = todo.done ? today : null;
   return { ok: true };

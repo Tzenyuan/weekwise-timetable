@@ -234,9 +234,15 @@ export function deadlineLabel(deadline, today) {
 
 // "planned Tue, Thu" from work days today or later; at most 3 names, then "+N".
 export function plannedDaysLabel(todo, today) {
+  if (todo.done) return "";
   const days = (todo.workDays ?? []).filter((d) => parseLocalDate(d) && d >= today);
   if (days.length === 0) return "";
-  const names = days.slice(0, 3).map((d) => SHORT_DAYS[(parseLocalDate(d).getDay() + 6) % 7]);
+  const weekEnd = addDays(addDays(today, -((parseLocalDate(today).getDay() + 6) % 7)), 6);
+  const names = days.slice(0, 3).map((d) => {
+    const date = parseLocalDate(d);
+    const name = SHORT_DAYS[(date.getDay() + 6) % 7];
+    return d <= weekEnd ? name : `${name} ${date.getDate()}`;
+  });
   return `planned ${names.join(", ")}${days.length > 3 ? ` +${days.length - 3}` : ""}`;
 }
 

@@ -539,6 +539,16 @@ test("setTodoDone records and clears doneOn, keeps workDays", () => {
   assert.deepEqual(setTodoDone(data, "nope", true, "2026-12-16"), { ok: false, error: "not-found" });
 });
 
+test("setTodoDone on a to-do already in that state changes nothing", () => {
+  const data = dataWith(todoWith({}));
+  setTodoDone(data, "t1", true, "2026-12-16");
+  assert.deepEqual(setTodoDone(data, "t1", true, "2026-12-20"), { ok: true });
+  assert.equal(data.todos[0].doneOn, "2026-12-16");
+  const open = dataWith(todoWith({}));
+  assert.deepEqual(setTodoDone(open, "t1", false, "2026-12-20"), { ok: true });
+  assert.equal(open.todos[0].doneOn, null);
+});
+
 test("a version 2 store loads, saves as version 3, and a version 2 reader would be read-only", () => {
   const v2 = { version: 2, todos: [{ id: "t1", title: "Essay", deadline: "2026-12-18", done: false, courseId: null }] };
   const storage = fakeStorage({ [DATA_KEY]: JSON.stringify(v2) });

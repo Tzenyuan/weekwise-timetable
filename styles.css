@@ -644,6 +644,12 @@ input[type="checkbox"] { accent-color: var(--accent); }
   opacity: 0; pointer-events: none; transition: opacity .16s, transform .16s;
 }
 .toast.visible { opacity: 1; transform: translate(-50%, 0); }
+.toast.has-action { pointer-events: auto; }
+.toast-action {
+  margin-left: 12px; padding: 2px 8px; border: var(--bw) solid var(--paper); background: transparent;
+  color: var(--paper); font: inherit; font-weight: 800; cursor: pointer;
+}
+.toast-action:hover, .toast-action:focus-visible { background: var(--paper); color: var(--ink); }
 
 /* ---------- today ---------- */
 .today-next {

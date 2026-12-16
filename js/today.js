@@ -111,7 +111,11 @@ function todoRow(todo, course, label) {
   check.checked = Boolean(todo.done);
   check.setAttribute("aria-label", `Mark "${todo.title}" done`);
   check.addEventListener("change", () => {
-    const saved = store.update(d => { setTodoDone(d, todo.id, check.checked, todayKey()); });
+    const done = check.checked;
+    const saved = store.update(d => { setTodoDone(d, todo.id, done, todayKey()); });
+    if (saved !== false && done) {
+      showToast("Marked done", { actionLabel: "Undo", onAction: () => { store.update(d => { setTodoDone(d, todo.id, false, todayKey()); }); } });
+    }
     if (saved === false) {
       // A failed write already toasts through the store subscriber; read-only stores notify nothing.
       if (store.isReadOnly()) showToast("Could not save your changes in this browser.");
@@ -252,7 +256,8 @@ export function init(context) {
   readPreference = context.readPreference;
   navigate = context.navigate;
   initBoard({ store, showToast, readPreference, navigate, requestRender: render, todayKey });
-  store.subscribe(render);
+  // Redraw on store writes only while Today is shown; showToday() redraws when the tab opens.
+  store.subscribe(() => { if (pageShown()) render(); });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) stopTimer();
     else { if (pageShown()) render(); startTimer(); }

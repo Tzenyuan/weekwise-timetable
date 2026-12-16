@@ -49,7 +49,7 @@ const weekendsOn = () => ctx.readPreference(WEEKENDS_KEY) === "true";
 // ---- changes ----
 
 // Runs one store function in an update and reports the result. Returns true when it saved and worked.
-function change(fn, okMessage, focusKey) {
+function change(fn, okMessage, focusKey, okAction) {
   let result = null;
   const saved = ctx.store.update(draft => { result = fn(draft); });
   if (saved === false) {
@@ -64,7 +64,7 @@ function change(fn, okMessage, focusKey) {
     return false;
   }
   if (focusKey) focusRequest = focusKey;
-  if (okMessage) ctx.showToast(okMessage);
+  if (okMessage) ctx.showToast(okMessage, okAction);
   ctx.requestRender();
   return true;
 }
@@ -194,7 +194,8 @@ function menu(todo, date, key, { done, carriedFrom, course }) {
   }
   list.append(menuItem(done ? "Not done" : "Done", `board-act:done:${key}`, () => {
     after(`board-card:${key}`)();
-    change(d => setTodoDone(d, todo.id, !done, ctx.todayKey()), done ? "Marked not done" : "Marked done");
+    change(d => setTodoDone(d, todo.id, !done, ctx.todayKey()), done ? "Marked not done" : "Marked done", undefined,
+      done ? undefined : { actionLabel: "Undo", onAction: () => change(d => setTodoDone(d, todo.id, false, ctx.todayKey()), "Marked not done") });
   }));
   if (course) {
     list.append(menuItem("Open course", `board-act:course:${key}`, () => {

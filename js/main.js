@@ -18,11 +18,29 @@ const autoSaveStatus = document.getElementById("auto-save-status");
 const autoSaveLabel = document.getElementById("auto-save-label");
 let toastTimer;
 
-function showToast(message) {
+// Optional { actionLabel, onAction } adds a small button (e.g. Undo) inside the toast.
+function showToast(message, { actionLabel, onAction } = {}) {
   toast.textContent = message;
+  if (actionLabel && typeof onAction === "function") {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "toast-action";
+    button.textContent = actionLabel;
+    button.addEventListener("click", () => {
+      hideToast();
+      onAction();
+    });
+    toast.append(button);
+    toast.classList.add("has-action");
+  }
   toast.classList.add("visible");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.remove("visible"), 2500);
+  toastTimer = setTimeout(hideToast, actionLabel ? 6000 : 2500);
+}
+function hideToast() {
+  clearTimeout(toastTimer);
+  toast.classList.remove("visible", "has-action");
+  toast.replaceChildren();
 }
 function setSaveStatus(state, label) {
   autoSaveStatus.dataset.state = state;
