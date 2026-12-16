@@ -1,6 +1,6 @@
 // Today tab: the day at a glance. Rendering only; the logic lives in selectors.js.
 // All user text goes in through textContent.
-import { localDateString } from "./ui.js";
+import { localDateString, parseLocalDate, formatTime } from "./ui.js";
 import { setTodoDone } from "./store.js";
 import { todayClasses, currentOrNextClass, todayLists, examsSoon, focusToday, deadlineLabel } from "./selectors.js";
 
@@ -40,7 +40,7 @@ function venueOf(cls) {
   return venue || (cls.format === "online" ? "Online" : "");
 }
 function classTitle(cls, course) { return (course && course.name) || cls.title || cls.name || "Class"; }
-function timeRange(cls) { return `${cls.start}–${cls.end}`; }
+function timeRange(cls) { return `${formatTime(cls.start)} – ${formatTime(cls.end)}`; }
 
 // A row that opens its course page when it has a course, else plain.
 function rowShell(course, className) {
@@ -55,12 +55,13 @@ function renderNext(data, now, semester) {
   const box = $("today-next");
   box.replaceChildren();
   const info = currentOrNextClass(data, now, semester);
-  box.append(el("span", "today-next-tag", "Next"));
+  box.append(el("span", "today-next-tag", info.kind === "now" ? "Now" : "Next"));
   if (info.kind === "done" || info.kind === "none") {
     box.append(el("p", "today-next-line", info.kind === "done" ? "Classes are done for today" : "No classes today"));
     return;
   }
   const row = rowShell(info.course, "today-next-main");
+  row.dataset.focusKey = "next";
   row.append(el("strong", "today-next-title", classTitle(info.cls, info.course)));
   const when = info.kind === "now" ? `now · ${info.minutesLeft} min left` : `in ${info.minutesUntil} min`;
   const venue = venueOf(info.cls);
@@ -70,7 +71,9 @@ function renderNext(data, now, semester) {
 
 function section(id, title) {
   const box = $(id);
-  box.replaceChildren(el("h2", "today-box-title", title));
+  const heading = el("h2", "today-box-title", title);
+  heading.tabIndex = -1;
+  box.replaceChildren(heading);
   return box;
 }
 
@@ -82,10 +85,11 @@ function renderClasses(data, now, semester) {
   for (const { cls, course, state } of classes) {
     const row = rowShell(course, "today-row today-class");
     row.dataset.state = state;
+    row.dataset.focusKey = `class:${cls.id}`;
     colorStyle(row, course);
     if (state === "now") row.setAttribute("aria-current", "true");
     row.append(el("span", "today-mark", state === "done" ? "✓" : state === "now" ? "▶" : ""));
-    row.append(el("span", "today-row-time", cls.start));
+    row.append(el("span", "today-row-time", formatTime(cls.start)));
     const main = el("span", "today-row-main");
     main.append(el("span", "today-row-title", classTitle(cls, course)));
     const venue = venueOf(cls);
@@ -102,16 +106,22 @@ function todoRow(todo, course, label) {
   colorStyle(row, course);
   const check = el("input", "today-check");
   check.type = "checkbox";
+  check.dataset.focusKey = `todo-check:${todo.id}`;
   check.checked = Boolean(todo.done);
   check.setAttribute("aria-label", `Mark "${todo.title}" done`);
   check.addEventListener("change", () => {
     const saved = store.update(d => { setTodoDone(d, todo.id, check.checked, todayKey()); });
-    if (saved === false) { showToast("Could not save your changes in this browser."); render(); }
+    if (saved === false) {
+      // A failed write already toasts through the store subscriber; read-only stores notify nothing.
+      if (store.isReadOnly()) showToast("Could not save your changes in this browser.");
+      render();
+    }
   });
   row.append(check);
   const main = course ? el("button", "today-row-main today-row-link") : el("span", "today-row-main");
   if (course) {
     main.type = "button";
+    main.dataset.focusKey = `todo:${todo.id}`;
     main.addEventListener("click", () => navigate(coursePath(course.id)));
   }
   main.append(el("span", "today-row-title", todo.title));
@@ -127,7 +137,7 @@ function renderLists(data, today) {
   const groups = [
     ["Planned for today", lists.planned.map(todo => ({ todo, label: deadlineLabel(todo.deadline, today) }))],
     ["Carried over", lists.carried.map(({ todo, from }) => {
-      const fromDay = new Date(`${from}T00:00:00`);
+      const fromDay = parseLocalDate(from);
       return { todo, label: `from ${SHORT_DAYS[(fromDay.getDay() + 6) % 7]}` };
     })],
     ["Due soon", lists.dueSoon.map(todo => ({ todo, label: deadlineLabel(todo.deadline, today) }))],
@@ -155,6 +165,7 @@ function renderExams(data, today) {
     const course = courses.get(exam.courseId) ?? null;
     const row = rowShell(course, "today-row today-exam");
     colorStyle(row, course);
+    row.dataset.focusKey = `exam:${exam.id}`;
     const main = el("span", "today-row-main");
     main.append(el("span", "today-row-title", exam.name));
     row.append(main);
@@ -168,12 +179,37 @@ function renderExams(data, today) {
 function renderFocus(data, now) {
   const box = section("today-focus", "Focus today");
   const total = focusToday(data, now);
-  const hours = Math.floor(total / 60), mins = Math.round(total % 60);
+  const whole = Math.round(total);
+  const hours = Math.floor(whole / 60), mins = whole % 60;
   box.append(el("p", "today-focus-total", hours ? `${hours}h ${mins}m` : `${mins}m`));
 }
 
+const SECTIONS = ["today-next", "today-classes", "today-lists", "today-exams", "today-focus"];
+const keysIn = box => [...box.querySelectorAll("[data-focus-key]")].map(node => node.dataset.focusKey);
+const nodeFor = (box, key) => [...box.querySelectorAll("[data-focus-key]")].find(node => node.dataset.focusKey === key);
+
+// Redraws replace the focused element: remember it and put focus back afterwards.
 function render() {
   if (!store) return;
+  const active = document.activeElement;
+  const box = active && SECTIONS.map($).find(section => section.contains(active));
+  const key = box && active.dataset.focusKey;
+  const before = box ? keysIn(box) : [];
+  draw();
+  if (!box || !key) return;
+  const fresh = $(box.id);
+  let target = nodeFor(fresh, key);
+  if (!target) {
+    // Gone (e.g. a ticked to-do): the next item in the same section, else the one before, else the heading.
+    const at = before.indexOf(key);
+    const order = [...before.slice(at + 1), ...before.slice(0, at).reverse()];
+    for (const other of order) { target = nodeFor(fresh, other); if (target) break; }
+    target = target || fresh.querySelector(".today-box-title");
+  }
+  if (target && target !== document.activeElement) target.focus({ preventScroll: true });
+}
+
+function draw() {
   const now = new Date();
   const today = todayKey();
   const data = store.get();
@@ -187,9 +223,10 @@ function render() {
   $("today-empty").hidden = Boolean(classCount || todoCount || examCount);
 }
 
+const pageShown = () => !$("today-page").hidden;
 function startTimer() {
   stopTimer();
-  timer = setInterval(render, 60000);
+  timer = setInterval(() => { if (pageShown()) render(); }, 60000);
 }
 function stopTimer() {
   if (timer !== null) { clearInterval(timer); timer = null; }
@@ -205,7 +242,7 @@ export function init(context) {
   store.subscribe(render);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) stopTimer();
-    else { render(); startTimer(); }
+    else { if (pageShown()) render(); startTimer(); }
   });
   if (!document.hidden) startTimer();
   render();
