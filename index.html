@@ -348,36 +348,62 @@
               <span id="notes-save-label">Saved in this browser</span>
             </div>
           </div>
-          <section class="notes-workspace" aria-label="Rich text note editor">
-            <div class="notes-toolbar">
-              <label class="note-title-field" for="note-title">
-                <span>NOTE FILE NAME</span>
-                <input id="note-title" type="text" maxlength="80" value="My study notes" aria-label="Note file name" />
-              </label>
-              <div class="notes-downloads">
-                <button class="button button-secondary" id="download-txt-button" type="button"><span aria-hidden="true">↓</span> Plain text</button>
-                <button class="button button-primary" id="download-md-button" type="button"><span aria-hidden="true">↓</span> Markdown</button>
+          <section class="notes-workspace notes-layout" id="notes-layout" data-view="list" aria-label="Notes">
+            <aside class="notes-side" aria-label="Your notes">
+              <input class="notes-search" id="notes-search" type="search" placeholder="Search notes…" aria-label="Search notes" autocomplete="off" />
+              <button class="button button-primary notes-new-button" id="notes-new-button" type="button">+ New note</button>
+              <div class="notes-groups" id="notes-groups"></div>
+              <p class="notes-side-empty" id="notes-side-empty" hidden></p>
+            </aside>
+            <div class="notes-main">
+              <div class="notes-open" id="notes-open">
+                <div class="notes-toolbar">
+                  <button class="notes-back" id="notes-back" type="button"><span aria-hidden="true">←</span> All notes</button>
+                  <div class="note-head">
+                    <label class="note-title-field" for="note-title">
+                      <span>NOTE TITLE</span>
+                      <input id="note-title" type="text" maxlength="80" value="" aria-label="Note title" autocomplete="off" />
+                    </label>
+                    <div class="note-meta">
+                      <label class="note-course-tag" id="note-course-tag">
+                        <span class="note-course-dot" aria-hidden="true"></span>
+                        <select id="note-course" aria-label="Course"></select>
+                      </label>
+                      <span class="note-edited" id="note-edited"></span>
+                    </div>
+                  </div>
+                  <details class="note-menu" id="note-menu">
+                    <summary class="button button-secondary note-menu-button" aria-label="Note menu"><span aria-hidden="true">⋯</span> Note</summary>
+                    <div class="note-menu-list" role="menu">
+                      <button class="note-menu-item" id="download-txt-button" type="button" role="menuitem"><span aria-hidden="true">↓</span> Plain text</button>
+                      <button class="note-menu-item" id="download-md-button" type="button" role="menuitem"><span aria-hidden="true">↓</span> Markdown</button>
+                      <button class="note-menu-item note-menu-danger" id="note-delete-button" type="button" role="menuitem"><span aria-hidden="true">✕</span> Delete</button>
+                    </div>
+                  </details>
+                </div>
+                <section class="note-pane" aria-label="Note editor">
+                  <div class="note-format-toolbar" role="toolbar" aria-label="Text formatting">
+                    <button type="button" class="note-format-button" data-command="bold" aria-label="Bold" title="Bold (Ctrl+B)"><strong>B</strong></button>
+                    <button type="button" class="note-format-button" data-command="italic" aria-label="Italic" title="Italic (Ctrl+I)"><em>I</em></button>
+                    <button type="button" class="note-format-button" data-command="underline" aria-label="Underline" title="Underline (Ctrl+U)"><u>U</u></button>
+                    <span class="note-format-divider" aria-hidden="true"></span>
+                    <button type="button" class="note-format-button" data-command="insertUnorderedList" aria-label="Bulleted list" title="Bulleted list">•</button>
+                    <button type="button" class="note-format-button" data-command="insertOrderedList" aria-label="Numbered list" title="Numbered list">1.</button>
+                    <span class="note-format-divider" aria-hidden="true"></span>
+                    <button type="button" class="note-format-button note-code-button" id="note-code-button" aria-label="Insert code block" title="Code block">&lt;/&gt; Code</button>
+                  </div>
+                  <div id="note-content" class="note-editor" role="textbox" aria-label="Write your note" aria-multiline="true" contenteditable="true" spellcheck="true" data-placeholder="Write anything… select text to format it."></div>
+                  <div class="note-editor-footer"><span>Autosaves as you type</span><span id="note-word-count">0 words</span></div>
+                </section>
               </div>
+              <div class="notes-empty" id="notes-empty" hidden>
+                <span class="notes-empty-icon" aria-hidden="true">✎</span>
+                <h2 class="notes-empty-title">No notes yet</h2>
+                <p class="notes-empty-copy">Start a note for a lecture, a reading or an idea. You can link it to a course any time.</p>
+                <button class="button button-primary" id="notes-empty-new" type="button">+ New note</button>
+              </div>
+              <p class="notes-privacy"><span aria-hidden="true">✦</span> Your notes stay in this browser unless you download them.</p>
             </div>
-            <section class="note-pane" aria-labelledby="note-write-heading">
-              <div class="note-pane-heading">
-                <div><span class="note-pane-kicker">WRITE FREELY</span><h2 id="note-write-heading">Your note</h2></div>
-                <span class="note-editor-badge">RICH TEXT</span>
-              </div>
-              <div class="note-format-toolbar" role="toolbar" aria-label="Text formatting">
-                <button type="button" class="note-format-button" data-command="bold" aria-label="Bold" title="Bold (Ctrl+B)"><strong>B</strong></button>
-                <button type="button" class="note-format-button" data-command="italic" aria-label="Italic" title="Italic (Ctrl+I)"><em>I</em></button>
-                <button type="button" class="note-format-button" data-command="underline" aria-label="Underline" title="Underline (Ctrl+U)"><u>U</u></button>
-                <span class="note-format-divider" aria-hidden="true"></span>
-                <button type="button" class="note-format-button" data-command="insertUnorderedList" aria-label="Bulleted list" title="Bulleted list">•</button>
-                <button type="button" class="note-format-button" data-command="insertOrderedList" aria-label="Numbered list" title="Numbered list">1.</button>
-                <span class="note-format-divider" aria-hidden="true"></span>
-                <button type="button" class="note-format-button note-code-button" id="note-code-button" aria-label="Insert code block" title="Code block">&lt;/&gt; Code</button>
-              </div>
-              <div id="note-content" class="note-editor" role="textbox" aria-label="Write your note" aria-multiline="true" contenteditable="true" spellcheck="true" data-placeholder="Write anything… select text to format it."></div>
-              <div class="note-editor-footer"><span>Autosaves as you type</span><span id="note-word-count">0 words</span></div>
-            </section>
-            <p class="notes-privacy"><span aria-hidden="true">✦</span> Your notes stay in this browser unless you download them.</p>
           </section>
         </section>
       </main>

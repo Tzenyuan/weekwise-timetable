@@ -1,16 +1,10 @@
 // Courses tab: course list, course form, and the course page (layout A: dashboard).
 // All user text goes in through textContent.
-import { DAYS, PALETTE, localDateString, parseLocalDate, dateOrdinal, minutes } from "./ui.js";
+import { DAYS, PALETTE, localDateString, parseLocalDate, dateOrdinal, minutes, editedLabel } from "./ui.js";
 import { addCourse, updateCourse, deleteCourse } from "./store.js";
 import { focusMinutes, nextClass, nextClassLabel, comingUp, deleteCourseMessage } from "./selectors.js";
 import { openClassForm } from "./timetable.js";
-
-// Notes hooks. Notes is still a single note, so both just switch to the Notes tab.
-// Task 7 replaces these two with notes.openNote(noteId) and notes.createNote({ courseId }).
-const noteActions = {
-  openNote(noteId) { navigate("#notes"); },
-  createNote({ courseId }) { navigate("#notes"); },
-};
+import { openNote, createNote } from "./notes.js";
 
 const NAME_ERRORS = {
   "name-required": "Enter a course name.",
@@ -64,15 +58,6 @@ function relativeDay(dateString, kind) {
   if (days === 1) return "Tomorrow";
   if (days > 1 && days < 7) return new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(date);
   if (kind === "exam") return `${days} days`;
-  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(date);
-}
-function editedLabel(iso) {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  const days = dateOrdinal(new Date()) - dateOrdinal(date);
-  if (days === 0) return "Today";
-  if (days === 1) return "Yesterday";
-  if (days > 1 && days < 7) return new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(date);
   return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(date);
 }
 
@@ -260,7 +245,7 @@ function renderDetail(course) {
     const row = el("button", "dash-row dash-row-button");
     row.type = "button";
     row.append(el("span", "dash-row-title", note.title || "Untitled note"), el("span", "dash-row-when", editedLabel(note.updatedAt)));
-    row.addEventListener("click", () => noteActions.openNote(note.id));
+    row.addEventListener("click", () => openNote(note.id));
     return row;
   }) : [el("p", "dash-empty", "No notes for this course yet.")]));
 
@@ -358,7 +343,7 @@ export function init(context) {
     if (saved) showToast("Course deleted");
   });
   $("dash-add-class").addEventListener("click", () => openClassForm({ courseId: currentCourseId }));
-  $("dash-new-note").addEventListener("click", () => noteActions.createNote({ courseId: currentCourseId }));
+  $("dash-new-note").addEventListener("click", () => createNote({ courseId: currentCourseId }));
   $("dash-add-item").addEventListener("click", () => {
     itemForm.hidden = false;
     $("dash-add-item").hidden = true;

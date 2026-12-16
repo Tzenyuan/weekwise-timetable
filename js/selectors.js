@@ -70,3 +70,39 @@ export function deleteCourseMessage(name, count) {
   const noun = count === 1 ? "class" : "classes";
   return `Delete "${name}"? Its ${count} ${noun} will be removed. Its exams, to-dos, notes and focus history will be kept without a course.`;
 }
+
+const ENTITIES = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&nbsp;": " " };
+
+// Plain text of note HTML: inline formatting tags vanish, other tags become spaces,
+// and common entities are decoded.
+export function noteText(html) {
+  if (typeof html !== "string") return "";
+  return html
+    .replace(/<\/?(?:b|i|u|s|em|strong|code|span|a|mark|sub|sup)(?:\s[^>]*)?>/gi, "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&(?:amp|lt|gt|quot|#39|nbsp);/g, (entity) => ENTITIES[entity]);
+}
+
+const newestFirst = (a, b) => String(b.updatedAt ?? "").localeCompare(String(a.updatedAt ?? ""));
+
+// Notes grouped by course (groups by course name, "No course" last), newest edit first in each.
+export function groupNotes(data) {
+  const courses = [...(data.courses ?? [])].sort((a, b) =>
+    a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+  const known = new Set(courses.map((c) => c.id));
+  const notes = data.notes ?? [];
+  const groups = courses.map((course) => ({ course, notes: notes.filter((n) => n.courseId === course.id) }));
+  groups.push({ course: null, notes: notes.filter((n) => !known.has(n.courseId)) });
+  return groups
+    .filter((g) => g.notes.length > 0)
+    .map((g) => ({ course: g.course, notes: [...g.notes].sort(newestFirst) }));
+}
+
+// Notes whose title or text contains the query, ignoring case. A blank query returns all.
+export function searchNotes(notes, query) {
+  const needle = String(query ?? "").trim().toLocaleLowerCase();
+  if (!needle) return [...notes];
+  return notes.filter((n) =>
+    String(n.title ?? "").toLocaleLowerCase().includes(needle) ||
+    noteText(n.content).toLocaleLowerCase().includes(needle));
+}

@@ -51,3 +51,14 @@ export function escapeHtml(text) {
 export function dateOrdinal(date) {
   return Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000);
 }
+
+// "Today", "Yesterday", a weekday within the last week, else "Dec 2". "" for a bad date.
+export function editedLabel(iso, now = new Date()) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const days = dateOrdinal(now) - dateOrdinal(date);
+  if (days === 0) return "Today";
+  if (days === 1) return "Yesterday";
+  if (days > 1 && days < 7) return new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(date);
+  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(date);
+}

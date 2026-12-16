@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { weekBounds, focusMinutes, nextClass, nextClassLabel, comingUp, deleteCourseMessage } from "../js/selectors.js";
+import { weekBounds, focusMinutes, nextClass, nextClassLabel, comingUp, deleteCourseMessage, noteText, groupNotes, searchNotes } from "../js/selectors.js";
 
 test("weekBounds: Sunday belongs to the week starting the previous Monday", () => {
   const { start, end } = weekBounds(new Date(2026, 11, 20, 23, 59));
@@ -100,4 +100,47 @@ test("deleteCourseMessage: singular for one class, plural otherwise", () => {
   assert.equal(deleteCourseMessage("Calc", 0), `Delete "Calc"? Its 0 classes will be removed. ${tail}`);
   assert.equal(deleteCourseMessage("Calc", 1), `Delete "Calc"? Its 1 class will be removed. ${tail}`);
   assert.equal(deleteCourseMessage("Calc", 2), `Delete "Calc"? Its 2 classes will be removed. ${tail}`);
+});
+
+test("noteText strips tags and decodes entities, including inside code blocks", () => {
+  const text = noteText("<p>a &amp; b</p><pre>x &lt; y</pre>");
+  assert.ok(text.includes("a & b"), text);
+  assert.ok(text.includes("x < y"), text);
+  assert.equal(noteText("<p>&quot;q&quot; &#39;s&#39;&nbsp;&gt;</p>").trim(), "\"q\" 's' >");
+  assert.match(noteText("<p>half<b>bold</b><i>ed</i></p><p>next</p>"), /halfbolded\s+next/);
+  assert.equal(noteText(""), "");
+  assert.equal(noteText(undefined), "");
+});
+
+test("groupNotes: course groups by name, newest first, No course last", () => {
+  const data = {
+    courses: [
+      { id: "z", name: "Zoology", color: "#111111" },
+      { id: "a", name: "algebra", color: "#222222" },
+      { id: "e", name: "Empty", color: "#333333" },
+    ],
+    notes: [
+      { id: "n1", title: "Old Z", courseId: "z", updatedAt: "2026-12-01T10:00:00.000Z" },
+      { id: "n2", title: "Loose", courseId: null, updatedAt: "2026-12-10T10:00:00.000Z" },
+      { id: "n3", title: "New Z", courseId: "z", updatedAt: "2026-12-05T10:00:00.000Z" },
+      { id: "n4", title: "Alg", courseId: "a", updatedAt: "2026-11-01T10:00:00.000Z" },
+      { id: "n5", title: "Loose newer", courseId: null, updatedAt: "2026-12-11T10:00:00.000Z" },
+    ],
+  };
+  const groups = groupNotes(data);
+  assert.deepEqual(groups.map((g) => g.course?.id ?? null), ["a", "z", null]);
+  assert.deepEqual(groups.map((g) => g.notes.map((n) => n.id)), [["n4"], ["n3", "n1"], ["n5", "n2"]]);
+  assert.deepEqual(groupNotes({ courses: [], notes: [] }), []);
+});
+
+test("searchNotes matches title or text, ignoring case, including code blocks", () => {
+  const notes = [
+    { id: "n1", title: "Integration", content: "<p>by parts</p>" },
+    { id: "n2", title: "Loops", content: '<p>see below</p><pre data-language="python"><code>for Item in BASKET:\n  print(item)</code></pre>' },
+    { id: "n3", title: "Basket weaving", content: "" },
+  ];
+  assert.deepEqual(searchNotes(notes, "basket").map((n) => n.id), ["n2", "n3"]);
+  assert.deepEqual(searchNotes(notes, "PRINT(").map((n) => n.id), ["n2"]);
+  assert.deepEqual(searchNotes(notes, "  ").map((n) => n.id), ["n1", "n2", "n3"]);
+  assert.deepEqual(searchNotes(notes, "").map((n) => n.id), ["n1", "n2", "n3"]);
 });

@@ -1,73 +1,100 @@
-// Notes: the single note editor, autosave, downloads and cross-tab updates.
-import { sanitizeNoteHtml, markdownToSafeHtml, htmlToMarkdown } from "./editor.js";
+// Notes: many notes in a side list grouped by course, beside one editor for the open note.
+// All saved data goes through the store. User text (titles, course names) uses textContent;
+// only sanitised note HTML goes into the editor.
+import { sanitizeNoteHtml, htmlToMarkdown } from "./editor.js";
 import { hydrateCodeBlocks, serializeEditorHtml, attachCodeBlockEditing, insertCodeBlock, selectionIsInCode } from "./codeblocks.js";
+import { groupNotes, searchNotes } from "./selectors.js";
+import { editedLabel } from "./ui.js";
 
-const notesStorageKey = "weekwise-notes-v1";
+const NEW_TITLE = "Untitled note";
 
-const noteTitleInput = document.getElementById("note-title");
-const noteContentInput = document.getElementById("note-content");
-const notesSaveStatus = document.getElementById("notes-save-status");
-const notesSaveLabel = document.getElementById("notes-save-label");
+const $ = id => document.getElementById(id);
+const layout = $("notes-layout");
+const searchInput = $("notes-search");
+const groupsBox = $("notes-groups");
+const sideEmpty = $("notes-side-empty");
+const openBox = $("notes-open");
+const emptyBox = $("notes-empty");
+const noteTitleInput = $("note-title");
+const noteContentInput = $("note-content");
+const courseSelect = $("note-course");
+const courseTag = $("note-course-tag");
+const editedText = $("note-edited");
+const noteMenu = $("note-menu");
+const notesSaveStatus = $("notes-save-status");
+const notesSaveLabel = $("notes-save-label");
 
-let showToast;
+let store;
+let showToast = () => {};
+let navigate = () => {};
+let data = null;
+let loadedId = null;     // the note shown in the editor
+let loadedStamp = null;  // its updatedAt when loaded or last saved here
 let noteSaveTimer = null;
 
-function loadNote() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(notesStorageKey) || "null");
-    return {
-      title: typeof saved?.title === "string" ? saved.title.slice(0, 80) : "My study notes",
-      content: typeof saved?.content === "string" ? saved.content : "",
-      format: saved?.format === "rich-html" ? "rich-html" : "markdown"
-    };
-  } catch (storageError) {
-    console.error("Could not load saved notes.", storageError);
-    return { title: "My study notes", content: "", format: "rich-html" };
-  }
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
 }
-function serializeNoteHtml() {
-  return serializeEditorHtml(noteContentInput);
+const noteById = id => data.notes.find(note => note.id === id) || null;
+const courseById = id => data.courses.find(course => course.id === id) || null;
+const listOrder = () => groupNotes(data).flatMap(group => group.notes.map(note => note.id));
+
+function setSaveState(state, label) {
+  notesSaveStatus.dataset.state = state;
+  notesSaveLabel.textContent = label;
 }
+
+/* ---------- editor ---------- */
 function setNoteHtml(html) {
   noteContentInput.innerHTML = html;
   hydrateCodeBlocks(noteContentInput);
 }
-function loadNoteIntoEditor() {
-  const note = loadNote();
-  noteTitleInput.value = note.title;
-  setNoteHtml(note.format === "rich-html"
-    ? sanitizeNoteHtml(note.content)
-    : markdownToSafeHtml(note.content));
-}
-function noteAsMarkdown() {
-  return htmlToMarkdown(serializeNoteHtml());
-}
-function saveNote() {
+function loadIntoEditor(note) {
   clearTimeout(noteSaveTimer);
-  notesSaveStatus.dataset.state = "saving";
-  notesSaveLabel.textContent = "Saving…";
+  noteSaveTimer = null;
+  loadedId = note.id;
+  loadedStamp = note.updatedAt;
+  noteTitleInput.value = note.title;
+  setNoteHtml(sanitizeNoteHtml(note.content));
   renderNoteWordCount();
-  noteSaveTimer = setTimeout(() => {
-    try {
-      localStorage.setItem(notesStorageKey, JSON.stringify({
-        title: noteTitleInput.value,
-        content: serializeNoteHtml(),
-        format: "rich-html"
-      }));
-      notesSaveStatus.dataset.state = "saved";
-      notesSaveLabel.textContent = "Saved in this browser";
-    } catch (storageError) {
-      console.error("Could not save your notes.", storageError);
-      notesSaveStatus.dataset.state = "error";
-      notesSaveLabel.textContent = "Save failed";
-    }
-  }, 250);
+  setSaveState("saved", "Saved in this browser");
+}
+function saveNow() {
+  clearTimeout(noteSaveTimer);
+  noteSaveTimer = null;
+  const id = loadedId;
+  if (!id || !noteById(id)) return;
+  const title = noteTitleInput.value.trim() || NEW_TITLE;
+  const content = serializeEditorHtml(noteContentInput);
+  const saved = store.update((draft, { now }) => {
+    const note = draft.notes.find(item => item.id === id);
+    if (!note) return;
+    note.title = title;
+    note.content = content;
+    note.updatedAt = now().toISOString();
+  });
+  if (saved) setSaveState("saved", "Saved in this browser");
+  else setSaveState("error", "Save failed");
+}
+// Title and content share one debounced autosave.
+function saveNote() {
+  if (!loadedId) return;
+  clearTimeout(noteSaveTimer);
+  setSaveState("saving", "Saving…");
+  renderNoteWordCount();
+  noteSaveTimer = setTimeout(saveNow, 250);
+}
+function flushSave() {
+  if (noteSaveTimer !== null) saveNow();
 }
 function noteAsPlainText() {
   // innerText needs layout, so render the stored form off-screen (no language menus or buttons).
   const box = document.createElement("div");
   box.style.cssText = "position:fixed;left:-10000px;top:0;width:640px;";
-  box.innerHTML = serializeNoteHtml();
+  box.innerHTML = serializeEditorHtml(noteContentInput);
   document.body.appendChild(box);
   const text = box.innerText;
   box.remove();
@@ -75,15 +102,18 @@ function noteAsPlainText() {
 }
 function renderNoteWordCount() {
   const words = noteAsPlainText().trim().match(/\S+/g)?.length || 0;
-  document.getElementById("note-word-count").textContent = `${words} word${words === 1 ? "" : "s"}`;
+  $("note-word-count").textContent = `${words} word${words === 1 ? "" : "s"}`;
 }
 function downloadNote(extension) {
+  if (!loadedId) return;
   const safeName = noteTitleInput.value.trim()
     .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "")
     .replace(/\s+/g, "-")
     .replace(/[. ]+$/g, "")
     .slice(0, 80) || "study-notes";
-  const content = extension === "md" ? noteAsMarkdown() : noteAsPlainText().replace(/\n{3,}/g, "\n\n").trim();
+  const content = extension === "md"
+    ? htmlToMarkdown(serializeEditorHtml(noteContentInput))
+    : noteAsPlainText().replace(/\n{3,}/g, "\n\n").trim();
   const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -94,11 +124,143 @@ function downloadNote(extension) {
   showToast(`Note downloaded as .${extension}`);
 }
 
+/* ---------- open note header ---------- */
+function renderOpenMeta(note) {
+  const courses = [...data.courses].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+  courseSelect.replaceChildren(new Option("No course", ""), ...courses.map(course => new Option(course.name, course.id)));
+  const course = courseById(note.courseId);
+  courseSelect.value = course ? course.id : "";
+  courseTag.classList.toggle("has-course", Boolean(course));
+  if (course) courseTag.style.setProperty("--course-color", course.color);
+  else courseTag.style.removeProperty("--course-color");
+  const edited = editedLabel(note.updatedAt);
+  editedText.textContent = edited ? `Edited ${/^(Today|Yesterday)$/.test(edited) ? edited.toLowerCase() : edited}` : "";
+}
+
+/* ---------- side list ---------- */
+function renderList() {
+  const query = searchInput.value;
+  const matches = searchNotes(data.notes, query);
+  const groups = groupNotes({ courses: data.courses, notes: matches });
+  groupsBox.replaceChildren(...groups.map(group => {
+    const box = el("section", "notes-group");
+    if (group.course) box.style.setProperty("--course-color", group.course.color);
+    else box.classList.add("no-course");
+    const head = el("h3", "notes-group-head");
+    head.append(el("span", "notes-group-dot"), el("span", "notes-group-name", group.course ? group.course.name : "No course"));
+    const items = group.notes.map(note => {
+      const item = el("button", "notes-item");
+      item.type = "button";
+      item.dataset.noteId = note.id;
+      if (note.id === loadedId) item.setAttribute("aria-current", "true");
+      item.append(el("span", "notes-item-title", note.title || NEW_TITLE), el("span", "notes-item-when", editedLabel(note.updatedAt)));
+      item.addEventListener("click", () => openNote(note.id));
+      return item;
+    });
+    box.append(head, ...items);
+    return box;
+  }));
+  const trimmed = query.trim();
+  sideEmpty.hidden = matches.length > 0;
+  sideEmpty.textContent = !data.notes.length ? "Your notes will show up here." : `No notes match "${trimmed}".`;
+}
+
+/* ---------- store sync ---------- */
+function sync(next, meta = {}) {
+  data = next;
+  const fromOtherTab = meta.source === "other-tab";
+  // Another tab may have a different note open; keep ours if it still exists.
+  const candidates = fromOtherTab ? [loadedId, data.openNoteId] : [data.openNoteId, loadedId];
+  const targetId = candidates.find(id => id && noteById(id)) || listOrder()[0] || null;
+  const note = targetId ? noteById(targetId) : null;
+
+  if (!note) {
+    clearTimeout(noteSaveTimer);
+    noteSaveTimer = null;
+    loadedId = null;
+    loadedStamp = null;
+    openBox.hidden = true;
+    emptyBox.hidden = false;
+    layout.classList.add("is-empty");
+  } else {
+    openBox.hidden = false;
+    emptyBox.hidden = true;
+    layout.classList.remove("is-empty");
+    // Reload the editor only when the open note changed, or another tab edited it,
+    // so typing in this tab is never overwritten by its own saves.
+    if (note.id !== loadedId || (fromOtherTab && note.updatedAt !== loadedStamp)) loadIntoEditor(note);
+    else loadedStamp = note.updatedAt;
+    renderOpenMeta(note);
+  }
+  renderList();
+}
+
+function setView(view) {
+  layout.dataset.view = view;
+}
+
+export function openNote(noteId) {
+  flushSave();
+  if (noteById(noteId) && data.openNoteId !== noteId) {
+    store.update(draft => { draft.openNoteId = noteId; });
+  } else if (noteById(noteId) && loadedId !== noteId) {
+    sync(store.get(), { source: "local" });
+  }
+  noteMenu.open = false;
+  setView("note");
+  navigate("#notes");
+}
+
+export function createNote({ courseId = null } = {}) {
+  flushSave();
+  let id = null;
+  store.update((draft, { newId, now }) => {
+    id = newId("n");
+    const stamp = now().toISOString();
+    draft.notes.push({ id, title: NEW_TITLE, content: "", courseId: courseId ?? null, createdAt: stamp, updatedAt: stamp });
+    draft.openNoteId = id;
+  });
+  if (searchInput.value) {
+    searchInput.value = "";
+    renderList();
+  }
+  noteMenu.open = false;
+  setView("note");
+  navigate("#notes");
+  noteTitleInput.focus();
+  noteTitleInput.select();
+  return id;
+}
+
+function deleteOpenNote() {
+  const note = loadedId ? noteById(loadedId) : null;
+  noteMenu.open = false;
+  if (!note) return;
+  if (!window.confirm(`Delete "${note.title}"? This can't be undone.`)) return;
+  clearTimeout(noteSaveTimer);
+  noteSaveTimer = null;
+  const order = listOrder();
+  const index = order.indexOf(note.id);
+  const nextId = order[index + 1] ?? order[index - 1] ?? null;
+  store.update(draft => {
+    draft.notes = draft.notes.filter(item => item.id !== note.id);
+    draft.openNoteId = nextId;
+  });
+  showToast("Note deleted");
+}
+
 export function init(context) {
+  store = context.store;
   showToast = context.showToast;
-  loadNoteIntoEditor();
+  navigate = context.navigate || navigate;
 
   noteTitleInput.addEventListener("input", saveNote);
+  noteTitleInput.addEventListener("keydown", event => {
+    if (event.key === "Enter") { event.preventDefault(); noteContentInput.focus(); }
+  });
+  noteTitleInput.addEventListener("blur", () => {
+    if (loadedId && !noteTitleInput.value.trim()) noteTitleInput.value = NEW_TITLE;
+  });
   noteContentInput.addEventListener("input", saveNote);
   attachCodeBlockEditing(noteContentInput, { onChange: saveNote, showToast });
   document.querySelectorAll(".note-format-button").forEach(button => {
@@ -112,17 +274,46 @@ export function init(context) {
       saveNote();
     });
   });
-  document.getElementById("note-code-button").addEventListener("click", () => {
+  $("note-code-button").addEventListener("click", () => {
     if (!noteContentInput.contains(window.getSelection().anchorNode)) noteContentInput.focus();
     insertCodeBlock(noteContentInput);
   });
-  document.getElementById("download-txt-button").addEventListener("click", () => downloadNote("txt"));
-  document.getElementById("download-md-button").addEventListener("click", () => downloadNote("md"));
 
-  window.addEventListener("storage", event => {
-    if (event.key !== notesStorageKey) return;
-    loadNoteIntoEditor();
-    renderNoteWordCount();
+  courseSelect.addEventListener("change", () => {
+    const id = loadedId;
+    const courseId = courseSelect.value || null;
+    flushSave();
+    store.update(draft => {
+      const note = draft.notes.find(item => item.id === id);
+      if (note) note.courseId = courseId;
+    });
   });
-  renderNoteWordCount();
+
+  $("download-txt-button").addEventListener("click", () => { noteMenu.open = false; downloadNote("txt"); });
+  $("download-md-button").addEventListener("click", () => { noteMenu.open = false; downloadNote("md"); });
+  $("note-delete-button").addEventListener("click", deleteOpenNote);
+  document.addEventListener("click", event => {
+    if (noteMenu.open && !noteMenu.contains(event.target)) noteMenu.open = false;
+  });
+  noteMenu.addEventListener("keydown", event => {
+    if (event.key === "Escape" && noteMenu.open) {
+      noteMenu.open = false;
+      noteMenu.querySelector("summary").focus();
+    }
+  });
+
+  $("notes-new-button").addEventListener("click", () => createNote());
+  $("notes-empty-new").addEventListener("click", () => createNote());
+  $("notes-back").addEventListener("click", () => {
+    flushSave();
+    setView("list");
+    layout.scrollIntoView({ block: "start" });
+  });
+  searchInput.addEventListener("input", renderList);
+
+  // Save before the page goes away so the last keystrokes are kept.
+  window.addEventListener("pagehide", flushSave);
+
+  sync(store.get(), { source: "init" });
+  store.subscribe(sync);
 }

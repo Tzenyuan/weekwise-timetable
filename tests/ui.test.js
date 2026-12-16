@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PALETTE, DAYS, newId, localDateString, parseLocalDate, minutes, formatTime, validTime, validColor, colorForName, escapeHtml } from "../js/ui.js";
+import { PALETTE, DAYS, newId, localDateString, parseLocalDate, minutes, formatTime, validTime, validColor, colorForName, escapeHtml, editedLabel } from "../js/ui.js";
 
 test("minutes converts HH:MM to minutes", () => {
   assert.equal(minutes("09:30"), 570);
@@ -46,4 +46,14 @@ test("palette, days and colorForName", () => {
   assert.equal(DAYS[0], "Monday");
   assert.equal(colorForName("Calculus"), colorForName("  calculus "));
   assert.ok(PALETTE.includes(colorForName("Anything")));
+});
+
+test("editedLabel: today, yesterday, weekday within a week, else month and day", () => {
+  const now = new Date(2026, 11, 16, 12, 0);
+  assert.equal(editedLabel(new Date(2026, 11, 16, 0, 5).toISOString(), now), "Today");
+  assert.equal(editedLabel(new Date(2026, 11, 15, 23, 59).toISOString(), now), "Yesterday");
+  assert.equal(editedLabel(new Date(2026, 11, 12, 9, 0).toISOString(), now), new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(new Date(2026, 11, 12)));
+  assert.equal(editedLabel(new Date(2026, 11, 2, 9, 0).toISOString(), now), new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(new Date(2026, 11, 2)));
+  assert.equal(editedLabel("", now), "");
+  assert.equal(editedLabel("garbage", now), "");
 });
