@@ -55,12 +55,19 @@ function setNoteHtml(html) {
 }
 function loadIntoEditor(note) {
   flushSave(); // never drop a pending save
+  const switched = loadedId !== note.id;
   loadedId = note.id;
   loadedStamp = note.updatedAt;
   noteTitleInput.value = note.title;
   setNoteHtml(sanitizeNoteHtml(note.content));
   renderNoteWordCount();
   setSaveState("saved", "Saved in this browser");
+  // Replay the swap animation when a different note opens (not when this one reloads).
+  if (switched) {
+    openBox.classList.remove("note-swap");
+    void openBox.offsetWidth;
+    openBox.classList.add("note-swap");
+  }
 }
 function saveNow() {
   clearTimeout(noteSaveTimer);

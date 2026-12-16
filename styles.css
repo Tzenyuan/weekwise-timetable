@@ -22,6 +22,12 @@ body {
   --tile-mix: 48%;
   --tab-on-bg: var(--ink);
   --tab-on-ink: var(--paper);
+  --pop-surface: var(--pop);          /* large highlighted areas */
+  --pop-surface-ink: var(--pop-ink);
+  --brand-bg: var(--pop);
+  --brand-ink: var(--pop-ink);
+  --page-pattern: radial-gradient(var(--dots) 1px, transparent 1.2px);
+  --page-pattern-size: 22px 22px;
   /* code blocks */
   --code-bg: color-mix(in srgb, var(--canvas) 22%, #ffffff);
   --code-bar: color-mix(in srgb, var(--canvas) 60%, #ffffff);
@@ -41,29 +47,48 @@ body {
 }
 /* light themes */
 body[data-theme="lemon"] { --canvas: #fff1a8; --muted: #5c5530; --accent: #3d7bff; --pop: #ff9ec0; }
-body[data-theme="peach"] { --canvas: #ffd9c7; --muted: #6b4a3d; --accent: #ff5c39; --pop: #9fdcff; }
-/* dark themes: soft and low contrast. Borders are a quiet mid-tone, shadows sit just
-   below the canvas, one muted accent plus a gentle highlight, and course tiles are toned down. */
-body[data-theme="dusk"], body[data-theme="pine"] {
+/* Shu: Japanese stationery. Washi paper ruled like genkou-youshi, deep ai (indigo) ink in place
+   of black, shu (vermilion) for actions and a red hanko-style logo, yuzu for highlights. */
+body[data-theme="shu"] {
+  --canvas: #f2eee4; --paper: #fffef9; --ink: #1b2b4b; --muted: #5b6479;
+  --accent: #cc3f24; --accent-ink: #fffef9; --pop: #f3d77a; --pop-ink: #1b2b4b; --danger: #a8231a;
+  --brand-bg: var(--accent); --brand-ink: var(--accent-ink);
+  --page-pattern: linear-gradient(rgba(217, 71, 43, .08) 1px, transparent 1px), linear-gradient(90deg, rgba(217, 71, 43, .08) 1px, transparent 1px);
+  --page-pattern-size: 24px 24px;
+  --code-bg: #f8f5ec; --code-bar: #efe9da;
+  --tok-keyword: #b8341c; --tok-string: #2f6b3a; --tok-comment: #7a7f8c; --tok-number: #9a5a00;
+  --tok-function: #1f4fa8; --tok-type: #0f6b78; --tok-literal: #b8341c; --tok-meta: #6a3fb0;
+}
+/* dark themes: ink wash. Like ink on dark paper: solid shadows a step below the canvas so the
+   hard-offset look survives, clear mid-tone borders, one warm or cool accent, and large
+   highlighted areas tinted instead of filled. */
+body[data-theme="sumi"], body[data-theme="yoru"] {
   color-scheme: dark;
-  --shadow-color: rgba(0, 0, 0, .38);
-  --dots: color-mix(in srgb, var(--line) 45%, transparent);
-  --today-mix: 12%;
-  --tile-mix: 24%;
-  --tab-on-bg: var(--accent);
-  --tab-on-ink: var(--accent-ink);
-  --code-bg: color-mix(in srgb, var(--canvas) 70%, #000000);
-  --code-bar: color-mix(in srgb, var(--paper) 85%, var(--line));
-  --tok-keyword: #c8a9ee; --tok-string: #a9d4a1; --tok-comment: #8d8a9c; --tok-number: #e7bb8d;
-  --tok-function: #9cc3ee; --tok-type: #8ecfc6; --tok-literal: #eea78e; --tok-meta: #c8a9ee;
+  --dots: color-mix(in srgb, var(--ink) 7%, transparent);
+  --today-mix: 10%;
+  --tile-mix: 26%;
+  --tab-on-bg: var(--ink);
+  --tab-on-ink: var(--canvas);
+  --pop-surface: color-mix(in srgb, var(--pop) 15%, var(--paper));
+  --pop-surface-ink: var(--ink);
+  --grid-line: color-mix(in srgb, var(--line) 55%, var(--paper));
+  --grid-half: color-mix(in srgb, var(--line) 22%, var(--paper));
 }
-body[data-theme="dusk"] {
-  --canvas: #26252e; --paper: #302f3a; --ink: #e6e3ec; --muted: #a6a3b5; --line: #4f4d60;
-  --accent: #b3a6e0; --accent-ink: #26252e; --pop: #dcc79a; --pop-ink: #26252e; --danger: #e0908a;
+/* Sumi: warm graphite, cream ink, persimmon accent */
+body[data-theme="sumi"] {
+  --canvas: #1e1d1b; --paper: #292725; --ink: #efe8dc; --muted: #aea596; --line: #6b645a;
+  --shadow-color: #0f0e0d; --accent: #ec8f5e; --accent-ink: #1e1d1b; --pop: #e9cf8f; --pop-ink: #1e1d1b; --danger: #ec8a80;
+  --code-bg: #22211f; --code-bar: #2f2c29;
+  --tok-keyword: #f0a983; --tok-string: #b9d49a; --tok-comment: #8f887c; --tok-number: #e8c27e;
+  --tok-function: #a9c7e8; --tok-type: #9fd0c4; --tok-literal: #f0a983; --tok-meta: #d6b4e6;
 }
-body[data-theme="pine"] {
-  --canvas: #212a27; --paper: #2a3531; --ink: #e1e9e4; --muted: #9db0a7; --line: #4a5a53;
-  --accent: #93c8aa; --accent-ink: #212a27; --pop: #d4cc9e; --pop-ink: #212a27; --danger: #e0908a;
+/* Yoru: night blue-black, soft sky accent */
+body[data-theme="yoru"] {
+  --canvas: #171b24; --paper: #212632; --ink: #e8ecf3; --muted: #a2abbd; --line: #5a6378;
+  --shadow-color: #0b0d12; --accent: #7fb2f0; --accent-ink: #121722; --pop: #e9cf8f; --pop-ink: #171b24; --danger: #ec8a80;
+  --code-bg: #1b202a; --code-bar: #262c39;
+  --tok-keyword: #a5c8f5; --tok-string: #b3d9a5; --tok-comment: #8a93a6; --tok-number: #e8c27e;
+  --tok-function: #9fd8e8; --tok-type: #8fd1c3; --tok-literal: #f0a983; --tok-meta: #c9b4f0;
 }
 
 * { box-sizing: border-box; }
@@ -71,8 +96,8 @@ body {
   margin: 0;
   min-width: 320px;
   background-color: var(--canvas);
-  background-image: radial-gradient(var(--dots) 1px, transparent 1.2px);
-  background-size: 22px 22px;
+  background-image: var(--page-pattern);
+  background-size: var(--page-pattern-size);
   color: var(--ink);
   font-family: "Archivo", system-ui, sans-serif;
   font-stretch: 100%;
@@ -92,7 +117,7 @@ button { cursor: pointer; }
 .brand { display: flex; align-items: center; gap: 13px; font-size: 23px; font-weight: 900; font-stretch: var(--wide); letter-spacing: -.5px; }
 .brand-mark {
   width: 40px; height: 40px; display: grid; place-items: center;
-  border: var(--bw) solid var(--line); background: var(--pop); color: var(--pop-ink); box-shadow: var(--sh-sm);
+  border: var(--bw) solid var(--line); background: var(--brand-bg); color: var(--brand-ink); box-shadow: var(--sh-sm);
   font-size: 22px; transform: rotate(-6deg);
 }
 .topbar-right { display: flex; align-items: center; gap: 18px; font-size: 13px; }
@@ -271,8 +296,8 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .form-submit + .form-submit { margin-top: 12px; }
 .form-hint, .calendar-hint { margin: 12px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .summary-card { display: flex; align-items: center; gap: 14px; padding: 16px 18px; }
-.summary-card:nth-of-type(2) { background: var(--pop); color: var(--pop-ink); }
-.summary-card:nth-of-type(2) .summary-caption { color: var(--pop-ink); }
+.summary-card:nth-of-type(2) { background: var(--pop-surface); color: var(--pop-surface-ink); }
+.summary-card:nth-of-type(2) .summary-caption { color: var(--pop-surface-ink); }
 .summary-icon {
   width: 44px; height: 44px; display: grid; place-items: center; flex: 0 0 auto;
   border: var(--bw-sm) solid var(--line); background: var(--paper); color: var(--ink); font-size: 20px;
@@ -484,7 +509,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .notes-open { flex: 1; min-width: 0; }
 .notes-toolbar {
   display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; padding: 20px 24px;
-  border-bottom: var(--bw) solid var(--line); background: var(--pop); color: var(--pop-ink);
+  border-bottom: var(--bw) solid var(--line); background: var(--pop-surface); color: var(--pop-surface-ink);
 }
 .notes-back {
   display: none; align-items: center; gap: 6px; padding: 6px 11px;
@@ -620,7 +645,50 @@ input[type="checkbox"] { accent-color: var(--accent); }
 }
 .toast.visible { opacity: 1; transform: translate(-50%, 0); }
 
-@keyframes page-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+/* ---------- motion ----------
+   Hard shadows make motion physical: things lift towards the pointer, press flat into
+   their shadow, and spring back a touch on release. The press itself is near-instant. */
+body {
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+}
+.button, .app-tab, .nav-button, .today-button, .chime-preview-button, .note-format-button,
+.code-block-copy, .notes-back, .course-back, .course-delete-button, .course-block, .course-card,
+.course-color-swatch, .dash-add, .dash-row-button, .notes-item, .note-menu-item,
+.exam-remove, .todo-remove, .old-version-banner button {
+  transition:
+    transform .24s var(--ease-spring),
+    box-shadow .24s var(--ease-spring),
+    background-color .18s ease, color .18s ease, border-color .18s ease;
+}
+:is(.button, .app-tab, .nav-button, .today-button, .chime-preview-button, .note-format-button,
+.code-block-copy, .notes-back, .course-back, .course-delete-button, .course-block, .course-card,
+.course-color-swatch, .dash-add, .dash-row-button, .notes-item, .note-menu-item,
+.exam-remove, .todo-remove, .old-version-banner button):active {
+  transition-duration: .06s, .06s, .18s, .18s, .18s;
+}
+.app-tab:not([aria-selected="true"]):hover { transform: translate(-2px, -2px); box-shadow: var(--sh); }
+.app-tab:active { transform: translate(3px, 3px); box-shadow: none; }
+
+/* switching tabs, opening a course, a form, a menu or another note */
+.app-page { animation: page-in .45s var(--ease-out) both; }
+#courses-list-head, .course-list, .course-detail-head, .course-dash { animation: view-in .4s var(--ease-out) both; }
+.course-list, .course-dash { animation-delay: .06s; }
+.course-form-panel, .dash-item-form { animation: drop-in .3s var(--ease-out) both; }
+.note-menu[open] .note-menu-list { transform-origin: top right; animation: menu-in .22s var(--ease-spring) both; }
+.notes-open.note-swap { animation: view-in .35s var(--ease-out) both; }
+@media (max-width: 760px) {
+  .notes-layout[data-view="note"] .notes-main,
+  .notes-layout[data-view="list"] .notes-side { animation: view-in .35s var(--ease-out) both; }
+}
+.toast { transition: opacity .2s ease, transform .32s var(--ease-spring); }
+
+@keyframes page-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes view-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes drop-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+@keyframes menu-in { from { opacity: 0; transform: scale(.94) translateY(-4px); } to { opacity: 1; transform: none; } }
+/* theme changes cross-fade (main.js wraps them in a view transition where supported) */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .35s; animation-timing-function: ease; }
 @keyframes pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }

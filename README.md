@@ -28,7 +28,7 @@ Weekwise is a lightweight weekly timetable and study planner that runs directly 
 - Format notes with bold, italic, underline, and lists. Notes autosave and can be downloaded as `.txt` or `.md`.
 - Add Notion-style code blocks to notes for Python, Java, JavaScript, TypeScript, C, C++, C#, HTML, CSS, SQL, or plain text. Code is coloured as you type, keeps its indentation, and has a copy button. It is never run. Markdown downloads keep each block's language.
 - Hear an optional, more prominent Pomodoro ringtone; preview it before starting a session.
-- Choose from five neo-brutalist themes: three light (Mint, Lemon, Peach) and two soft dark (Dusk, Pine).
+- Choose from five neo-brutalist themes: three light (Mint, Lemon, and Shu, a Japanese stationery theme in indigo and vermilion) and two ink-wash dark themes (Sumi, warm graphite, and Yoru, night blue).
 - Get a notice if another tab is still running an older version of Weekwise.
 
 ## Architecture

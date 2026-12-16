@@ -7,7 +7,10 @@ import { createStore } from "./store.js";
 import { markdownToSafeHtml } from "./editor.js";
 
 const themeStorageKey = "weekwise-theme-v1";
-const themes = ["mint", "lemon", "peach", "dusk", "pine"];
+const themes = ["mint", "lemon", "shu", "sumi", "yoru"];
+// Themes that were replaced keep their spirit: a saved old name opens its successor.
+const renamedThemes = { peach: "shu", dusk: "sumi", pine: "yoru" };
+const themeFrom = name => renamedThemes[name] || (themes.includes(name) ? name : null);
 const themeSelect = document.getElementById("theme-select");
 const toast = document.getElementById("toast");
 const autoSaveStatus = document.getElementById("auto-save-status");
@@ -103,19 +106,24 @@ window.addEventListener("storage", event => store.handleStorageEvent({ key: even
 
 const context = { store, showToast, setSaveStatus, readPreference, savePreference, navigate };
 
-const savedTheme = readPreference(themeStorageKey);
-if (themes.includes(savedTheme)) {
+const savedTheme = themeFrom(readPreference(themeStorageKey));
+if (savedTheme) {
   document.body.dataset.theme = savedTheme;
   themeSelect.value = savedTheme;
 }
 themeSelect.addEventListener("change", () => {
-  document.body.dataset.theme = themeSelect.value;
+  const apply = () => { document.body.dataset.theme = themeSelect.value; };
+  // Cross-fade between themes where the browser supports view transitions.
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (document.startViewTransition && !reduceMotion) document.startViewTransition(apply);
+  else apply();
   savePreference(themeStorageKey, themeSelect.value);
 });
 window.addEventListener("storage", event => {
-  if (event.key === themeStorageKey && themes.includes(event.newValue)) {
-    document.body.dataset.theme = event.newValue;
-    themeSelect.value = event.newValue;
+  const theme = event.key === themeStorageKey ? themeFrom(event.newValue) : null;
+  if (theme) {
+    document.body.dataset.theme = theme;
+    themeSelect.value = theme;
   }
 });
 
