@@ -689,14 +689,14 @@ button.today-row:hover, .today-row-link:hover { background: color-mix(in srgb, v
 }
 
 /* ---------- this week board ---------- */
-.board { border: var(--bw) solid var(--line); background: var(--paper); box-shadow: var(--sh); }
+.board { min-width: 0; max-width: 100%; border: var(--bw) solid var(--line); background: var(--paper); box-shadow: var(--sh); }
 .board-head {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
   padding: 14px 18px; border-bottom: var(--bw) solid var(--line);
 }
-.board-title { margin: 0; font-size: 20px; font-weight: 900; font-stretch: var(--wide); letter-spacing: -.4px; }
+.board-title { min-width: 0; margin: 0; overflow-wrap: anywhere; font-size: 20px; font-weight: 900; font-stretch: var(--wide); letter-spacing: -.4px; }
 .board-nav { display: flex; align-items: center; gap: 8px; }
-.board-grid { display: grid; grid-template-columns: minmax(190px, 230px) minmax(0, 1fr); }
+.board-grid { display: grid; grid-template-columns: minmax(190px, 230px) minmax(0, 1fr); min-width: 0; }
 .board-tray { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px; border-right: var(--bw) solid var(--line); }
 .board-tray-head { min-height: 34px; display: flex; align-items: center; }
 .board-tray-title { margin: 0; color: var(--muted); font-size: 12px; font-weight: 900; text-transform: uppercase; letter-spacing: .08em; }
@@ -754,7 +754,7 @@ button.board-day-head:hover { background: color-mix(in srgb, var(--pop) 45%, var
 .board-card-wrap.is-picked { outline: 3px solid var(--accent); outline-offset: 1px; }
 .board-card-wrap.is-picked .board-card { background: var(--tab-on-bg); color: var(--tab-on-ink); }
 .board-card-wrap.is-picked .board-card-sub { color: inherit; }
-.board-card.is-dragged { opacity: .4; }
+.board-card-wrap.is-dragged { opacity: .4; }
 .board-menu { display: block; }
 .board-menu-button {
   position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 30px; height: 30px; list-style: none;
@@ -781,8 +781,11 @@ button.board-day-head:hover { background: color-mix(in srgb, var(--pop) 45%, var
 .board-tray.is-over { box-shadow: inset 0 0 0 4px var(--line); }
 
 @media (max-width: 760px) {
+  /* phone: the box fits the screen; only the day columns scroll sideways */
   .board-head { padding: 12px 14px; }
+  .board-title { flex: 1 1 100%; font-size: 18px; }
   .board-grid { grid-template-columns: minmax(0, 1fr); }
+  .board-tray, .board-days { width: 100%; max-width: 100%; }
   .board-tray { border-right: 0; border-bottom: var(--bw) solid var(--line); }
   .board-days { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(150px, 46%); scroll-snap-type: x proximity; }
   .board-day { scroll-snap-align: start; }

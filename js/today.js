@@ -200,7 +200,13 @@ function render() {
   // A board action names where focus goes next (e.g. the card it just placed).
   const requested = takeFocusRequest();
   const asked = requested && nodeFor($("today-board"), requested);
-  if (asked) { if (asked !== document.activeElement) asked.focus({ preventScroll: true }); return; }
+  if (asked) {
+    if (asked !== document.activeElement) asked.focus({ preventScroll: true });
+    // Bring it into view, e.g. a card placed in a column scrolled off to the side on a phone.
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    asked.scrollIntoView({ block: "nearest", inline: "nearest", behavior: smooth ? "smooth" : "auto" });
+    return;
+  }
   if (!box || !key) return;
   const fresh = $(box.id);
   let target = nodeFor(fresh, key);

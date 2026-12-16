@@ -125,9 +125,10 @@ function card(todo, date, { done = false, sub = "", carriedFrom = null, courses 
     main.append(el("span", "sr-only", ", done"));
     main.setAttribute("aria-disabled", "true");
   } else {
-    main.draggable = true;
-    main.dataset.todoId = todo.id;
-    main.dataset.fromDate = date || "";
+    // The wrapper drags, not the button: Firefox does not start drags on a <button>.
+    wrap.draggable = true;
+    wrap.dataset.todoId = todo.id;
+    wrap.dataset.fromDate = date || "";
     main.setAttribute("aria-pressed", String(isPicked));
     main.addEventListener("click", () => {
       if (isPicked) { cancelPick(); return; }
@@ -244,7 +245,7 @@ function drawDay(day, targets, courses) {
   if (targets.includes(day.date)) col.classList.add("is-valid");
   const label = boardDayLabel(day.date);
   let head;
-  if (picked) {
+  if (picked && targets.includes(day.date)) {
     head = button("board-day-head is-button", `Plan on ${label}`, `board-day:${day.date}`);
     head.setAttribute("aria-label", `Plan on ${label}${day.isToday ? ", today" : ""}${day.busy ? ", busy" : ""}`);
     head.addEventListener("click", () => placePicked(day.date));
@@ -314,7 +315,10 @@ export function renderBoard(data, { today, semester }) {
 
   // A picked to-do that is gone, finished, or no longer on its day is dropped.
   const pickedTodo = picked ? todos.get(picked.todoId) : null;
-  if (picked && (!pickedTodo || pickedTodo.done || (picked.fromDate && !pickedTodo.workDays.includes(picked.fromDate)))) picked = null;
+  // A tray pick also ends once the to-do leaves the tray (e.g. planned in another tab). A day pick
+  // survives week changes, so it can be moved to a day in another week.
+  const inTray = picked && tray.some(item => item.todo.id === picked.todoId);
+  if (picked && (!pickedTodo || pickedTodo.done || (picked.fromDate ? !pickedTodo.workDays.includes(picked.fromDate) : !inTray))) picked = null;
   const targets = picked ? planTargets(pickedTodo, view.dates, today) : [];
 
   $("board-title").textContent = boardHeading(view.dates, today);
@@ -344,7 +348,7 @@ function clearDropMarks() {
 
 function wireDrag(root) {
   root.addEventListener("dragstart", event => {
-    const source = event.target.closest?.(".board-card[draggable='true']");
+    const source = event.target.closest?.(".board-card-wrap[draggable='true']");
     if (!source) return;
     dragging = { todoId: source.dataset.todoId, fromDate: source.dataset.fromDate || null };
     event.dataTransfer.effectAllowed = "move";
@@ -423,7 +427,7 @@ export function initBoard(context) {
   wireDrag(root);
   wireForm();
   document.addEventListener("keydown", event => {
-    if (event.key === "Escape" && picked && !event.defaultPrevented) cancelPick();
+    if (event.key === "Escape" && picked && !event.defaultPrevented && !$("today-page").hidden) cancelPick();
   });
   document.addEventListener("click", event => {
     const details = openMenu && root.querySelector("details.board-menu[open]");
