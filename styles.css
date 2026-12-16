@@ -637,6 +637,24 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .old-version-banner button:hover, .old-version-banner button:focus-visible { background: var(--ink); color: var(--paper); }
 
 /* toast */
+/* Math in notes: KaTeX output follows the text colour, so it works in every theme. */
+.math-inline { display: inline-block; padding: 0 2px; border-radius: 3px; color: currentColor; cursor: pointer; vertical-align: baseline; }
+.math-inline:hover { background: color-mix(in srgb, var(--pop) 45%, transparent); }
+.math-inline:focus-visible { outline: 2px solid var(--line); outline-offset: 2px; }
+.math-inline .katex { font-size: 1.08em; }
+.math-error { color: var(--danger); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .9em; text-decoration: wavy underline; }
+.math-pending { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .9em; }
+.math-edit {
+  position: fixed; z-index: 40; padding: 10px; border: var(--bw) solid var(--line); background: var(--paper); color: var(--ink);
+  box-shadow: 4px 4px 0 var(--shadow-color);
+}
+.math-edit-input {
+  width: 100%; padding: 7px 9px; border: var(--bw-sm) solid var(--line); border-radius: 0; background: var(--paper); color: var(--ink);
+  font: 14px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+.math-edit-preview { min-height: 34px; padding: 10px 4px 4px; overflow-x: auto; text-align: center; }
+.math-edit-hint { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
+
 .toast {
   position: fixed; bottom: 24px; left: 50%; z-index: 30; transform: translate(-50%, 18px);
   padding: 11px 16px; border: var(--bw) solid var(--line); background: var(--ink); color: var(--paper);

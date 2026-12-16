@@ -2,6 +2,7 @@
 // holding a language bar and an editable <pre>. It is stored as <pre data-language="...">plain code</pre>.
 import { codeLanguages, highlightCode } from "./highlight.js";
 import { sanitizeNoteHtml } from "./editor.js";
+import { serializeMath } from "./mathblocks.js";
 
 let lastCodeLanguage = "python";
 let notifyChange = () => {};
@@ -90,6 +91,7 @@ export function serializeEditorHtml(root) {
     pre.textContent = codeTextOf(block.querySelector(".code-block-code"));
     block.replaceWith(pre);
   });
+  serializeMath(clone);
   return sanitizeNoteHtml(clone.innerHTML);
 }
 function insertCodeText(pre, text) {

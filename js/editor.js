@@ -15,7 +15,7 @@ export function sanitizeNoteHtml(html) {
   template.innerHTML = html;
   const allowed = new Set(["A", "B", "BLOCKQUOTE", "BR", "CODE", "DIV", "EM", "H1", "H2", "H3", "HR", "I", "LI", "OL", "P", "PRE", "S", "STRONG", "U", "UL"]);
   const clean = node => {
-    if (node.nodeType === Node.TEXT_NODE) return document.createTextNode(node.textContent);
+    if (node.nodeType === Node.TEXT_NODE) return document.createTextNode(node.textContent.replace(/\u200b/g, ""));
     if (node.nodeType !== Node.ELEMENT_NODE) return document.createDocumentFragment();
     if (["SCRIPT", "STYLE", "IFRAME", "OBJECT", "SVG", "MATH"].includes(node.tagName)) return document.createDocumentFragment();
     if (node.tagName === "SPAN" && node.hasAttribute("data-math")) {
@@ -204,8 +204,19 @@ function markdownInlineFromNode(node) {
 export function htmlToMarkdown(html) {
   const container = document.createElement("div");
   container.innerHTML = html;
-  return [...container.childNodes].map(node => {
-    if (node.nodeType === Node.TEXT_NODE) return node.textContent.trim();
+  // The editor's first line is often bare text and inline elements, not a <p>:
+  // gather each run of them into one paragraph so bold, links and $math$ keep their marks.
+  const blockTags = new Set(["P", "DIV", "H1", "H2", "H3", "UL", "OL", "BLOCKQUOTE", "PRE", "HR", "BR"]);
+  const blocks = [];
+  let run = null;
+  [...container.childNodes].forEach(node => {
+    const isBlock = node.nodeType === Node.ELEMENT_NODE && (blockTags.has(node.tagName) || node.hasAttribute("data-math-display"));
+    if (isBlock) { run = null; blocks.push(node); return; }
+    if (!run) { run = []; blocks.push(run); }
+    run.push(node);
+  });
+  return blocks.map(node => {
+    if (Array.isArray(node)) return node.map(markdownInlineFromNode).join("").trim();
     if (node.nodeType !== Node.ELEMENT_NODE) return "";
     if (node.hasAttribute("data-math-display")) return `$$\n${node.getAttribute("data-math-display")}\n$$`;
     const content = [...node.childNodes].map(markdownInlineFromNode).join("").trim();

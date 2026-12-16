@@ -3,6 +3,7 @@
 // only sanitised note HTML goes into the editor.
 import { sanitizeNoteHtml, htmlToMarkdown } from "./editor.js";
 import { hydrateCodeBlocks, serializeEditorHtml, attachCodeBlockEditing, insertCodeBlock, selectionIsInCode } from "./codeblocks.js";
+import { hydrateMath, attachMathEditing } from "./mathblocks.js";
 import { groupNotes, searchNotes, pickOpenNoteId } from "./selectors.js";
 import { editedLabel } from "./ui.js";
 
@@ -52,6 +53,7 @@ function setSaveState(state, label) {
 function setNoteHtml(html) {
   noteContentInput.innerHTML = html;
   hydrateCodeBlocks(noteContentInput);
+  hydrateMath(noteContentInput);
 }
 function loadIntoEditor(note) {
   flushSave(); // never drop a pending save
@@ -277,6 +279,7 @@ export function init(context) {
   });
   noteContentInput.addEventListener("input", saveNote);
   attachCodeBlockEditing(noteContentInput, { onChange: saveNote, showToast });
+  attachMathEditing(noteContentInput, { onChange: saveNote });
   document.querySelectorAll(".note-format-button").forEach(button => {
     button.addEventListener("mousedown", event => event.preventDefault());
   });
