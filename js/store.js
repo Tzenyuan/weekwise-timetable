@@ -92,8 +92,8 @@ export function normalizeData(raw) {
     data.classes.push({
       id: k.id,
       courseId: k.courseId,
-      type: str(k.type, "lecture"),
-      format: str(k.format, "physical"),
+      type: k.type === "tutorial" ? "tutorial" : "lecture",
+      format: k.format === "online" ? "online" : "physical",
       venue: str(k.venue),
       day: k.day,
       start: k.start,

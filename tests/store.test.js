@@ -234,3 +234,19 @@ test("handleStorageEvent reloads on DATA_KEY and flags old versions", () => {
   store.handleStorageEvent({ key: DATA_KEY, newValue: null });
   assert.equal(store.get().courses.length, 0);
 });
+
+test("normalizeData coerces class type and format to the allowed values", () => {
+  const base = { courseId: "c1", venue: "", day: 0, start: "10:00", end: "11:00" };
+  const d = normalizeData({
+    courses: [{ id: "c1", name: "Calc" }],
+    classes: [
+      { ...base, id: "a", type: "banana", format: "x" },
+      { ...base, id: "b", type: "tutorial", format: "online" },
+      { ...base, id: "c" },
+    ],
+  });
+  const by = Object.fromEntries(d.classes.map((k) => [k.id, [k.type, k.format]]));
+  assert.deepEqual(by.a, ["lecture", "physical"]);
+  assert.deepEqual(by.b, ["tutorial", "online"]);
+  assert.deepEqual(by.c, ["lecture", "physical"]);
+});
