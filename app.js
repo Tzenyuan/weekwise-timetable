@@ -12,6 +12,116 @@
         const todosStorageKey = "weekwise-todos-v1";
         const notesStorageKey = "weekwise-notes-v1";
         const chimeStorageKey = "weekwise-pomodoro-chime-v1";
+
+        // ---- Code blocks: built-in syntax colouring (display only, nothing is run) ----
+        const codeRe = {
+          string: String.raw`"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?`,
+          cComment: String.raw`\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)`,
+          number: String.raw`\b(?:0[xX][\da-fA-F_]+|0[bB][01_]+|\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?)[a-zA-Z]*\b`,
+          word: String.raw`[A-Za-z_$][\w$]*`
+        };
+        function codeLanguage(label, options = {}) {
+          const { comment, string = codeRe.string, meta, keywords = "", builtins = "", literals = "", caseInsensitive = false, capsAreTypes = false } = options;
+          const parts = [`(?<comment>${comment})`, `(?<string>${string})`];
+          if (meta) parts.push(`(?<meta>${meta})`);
+          parts.push(`(?<number>${codeRe.number})`, `(?<word>${codeRe.word})`);
+          const toSet = list => new Set(list.split(/\s+/).filter(Boolean).map(word => caseInsensitive ? word.toLowerCase() : word));
+          return { label, pattern: new RegExp(parts.join("|"), "gm"), keywords: toSet(keywords), builtins: toSet(builtins), literals: toSet(literals), caseInsensitive, capsAreTypes };
+        }
+        const jsKeywords = "break case catch class const continue debugger default delete do else export extends finally for function if import in instanceof let new return super switch this throw try typeof var void while with yield async await of static get set";
+        const cKeywords = "auto break case char const continue default do double else enum extern float for goto if inline int long register restrict return short signed sizeof static struct switch typedef union unsigned void volatile while bool";
+        const codeLanguages = {
+          python: codeLanguage("Python", {
+            comment: "#[^\\n]*",
+            string: String.raw`(?:[rRbBfFuU]{1,2})?(?:"""[\s\S]*?(?:"""|$)|'''[\s\S]*?(?:'''|$)|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?)`,
+            meta: String.raw`@[A-Za-z_][\w.]*`,
+            keywords: "and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield match case self",
+            builtins: "print len range int str float list dict set tuple bool open input type isinstance enumerate zip map filter sorted sum min max abs super round reversed any all",
+            literals: "True False None"
+          }),
+          java: codeLanguage("Java", {
+            comment: codeRe.cComment, meta: String.raw`@[A-Za-z_][\w.]*`, capsAreTypes: true,
+            keywords: "abstract assert boolean break byte case catch char class const continue default do double else enum extends final finally float for goto if implements import instanceof int interface long native new package private protected public return short static strictfp super switch synchronized this throw throws transient try void volatile while var record yield",
+            literals: "true false null"
+          }),
+          javascript: codeLanguage("JavaScript", {
+            comment: codeRe.cComment, string: codeRe.string + String.raw`|\x60(?:\\.|[^\x60\\])*\x60?`, capsAreTypes: true,
+            keywords: jsKeywords, builtins: "console Math JSON Object Array Promise document window", literals: "true false null undefined NaN"
+          }),
+          typescript: codeLanguage("TypeScript", {
+            comment: codeRe.cComment, string: codeRe.string + String.raw`|\x60(?:\\.|[^\x60\\])*\x60?`, meta: String.raw`@[A-Za-z_][\w.]*`, capsAreTypes: true,
+            keywords: `${jsKeywords} interface type enum implements namespace declare abstract readonly private protected public as keyof infer is satisfies`,
+            builtins: "string number boolean any unknown never void object symbol bigint console Math JSON Promise Array", literals: "true false null undefined"
+          }),
+          c: codeLanguage("C", {
+            comment: codeRe.cComment, meta: String.raw`^[ \t]*#[ \t]*\w+[^\n]*`,
+            keywords: cKeywords, builtins: "printf scanf malloc free size_t FILE", literals: "NULL true false"
+          }),
+          cpp: codeLanguage("C++", {
+            comment: codeRe.cComment, meta: String.raw`^[ \t]*#[ \t]*\w+[^\n]*`, capsAreTypes: true,
+            keywords: `${cKeywords} class namespace template typename public private protected virtual override new delete this try catch throw using constexpr operator friend explicit noexcept static_cast dynamic_cast const_cast reinterpret_cast`,
+            builtins: "std cout cin endl string vector map size_t", literals: "nullptr true false NULL"
+          }),
+          csharp: codeLanguage("C#", {
+            comment: codeRe.cComment, string: String.raw`[@$]{0,2}"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?`, capsAreTypes: true,
+            keywords: "abstract as base bool break byte case catch char checked class const continue decimal default delegate do double else enum event explicit extern finally fixed float for foreach goto if implicit in int interface internal is lock long namespace new object operator out override params private protected public readonly ref return sbyte sealed short sizeof stackalloc static string struct switch this throw try typeof uint ulong unchecked unsafe ushort using var virtual void volatile while async await get set value record",
+            builtins: "Console Math List Dictionary Task", literals: "true false null"
+          }),
+          html: { label: "HTML", pattern: new RegExp([
+            String.raw`(?<comment><!--[\s\S]*?(?:-->|$))`,
+            String.raw`(?<tag><\/?[A-Za-z][\w-]*|\/?>)`,
+            String.raw`(?<string>"[^"]*"?|'[^']*'?)`,
+            String.raw`(?<attr>[A-Za-z_:@][\w:.-]*(?=\s*=))`
+          ].join("|"), "g") },
+          css: { label: "CSS", pattern: new RegExp([
+            String.raw`(?<comment>\/\*[\s\S]*?(?:\*\/|$))`,
+            `(?<string>${codeRe.string})`,
+            String.raw`(?<meta>@[\w-]+|!important)`,
+            String.raw`(?<prop>--?[A-Za-z][\w-]*(?=\s*:)|[A-Za-z][\w-]*(?=\s*:[^{};]*;))`,
+            String.raw`(?<number>#[\da-fA-F]{3,8}\b|-?(?:\d+\.?\d*|\.\d+)(?:px|em|rem|%|vh|vw|vmin|vmax|s|ms|deg|fr|ch)?)`
+          ].join("|"), "g") },
+          sql: codeLanguage("SQL", {
+            comment: String.raw`--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)`, caseInsensitive: true,
+            keywords: "select from where and or not insert into values update set delete create table alter drop index view join inner left right full outer cross on as group by order having limit offset distinct union all is in like between exists case when then else end primary key foreign references default check unique asc desc with returning",
+            builtins: "count sum avg min max coalesce int integer varchar char text date timestamp boolean decimal float serial", literals: "null true false"
+          }),
+          plaintext: { label: "Plain text", pattern: null }
+        };
+        const codeTokenGroups = ["comment", "string", "meta", "tag", "attr", "prop", "number", "word"];
+        function escapeHtml(text) {
+          return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        }
+        function classifyCodeWord(word, language, code, end) {
+          const key = language.caseInsensitive ? word.toLowerCase() : word;
+          if (language.literals.has(key)) return "literal";
+          if (language.keywords.has(key)) return "keyword";
+          const call = /[ \t]*\(/y;
+          call.lastIndex = end;
+          if (call.test(code)) return "function";
+          if (language.builtins.has(key)) return "builtin";
+          if (language.capsAreTypes && /^[A-Z][a-z0-9]/.test(word)) return "type";
+          return null;
+        }
+        function highlightCode(code, languageId) {
+          const language = codeLanguages[languageId];
+          if (!language?.pattern) return escapeHtml(code);
+          const pattern = language.pattern;
+          let html = "";
+          let cursor = 0;
+          let match;
+          pattern.lastIndex = 0;
+          while ((match = pattern.exec(code))) {
+            if (!match[0]) { pattern.lastIndex++; continue; }
+            html += escapeHtml(code.slice(cursor, match.index));
+            let kind = codeTokenGroups.find(group => match.groups[group] !== undefined) || null;
+            if (kind === "word") kind = classifyCodeWord(match[0], language, code, pattern.lastIndex);
+            html += kind ? `<span class="tok-${kind}">${escapeHtml(match[0])}</span>` : escapeHtml(match[0]);
+            cursor = pattern.lastIndex;
+          }
+          return html + escapeHtml(code.slice(cursor));
+        }
+        const codeLanguageAliases = { py: "python", js: "javascript", ts: "typescript", "c++": "cpp", cs: "csharp", "c#": "csharp", text: "plaintext", txt: "plaintext" };
+        let lastCodeLanguage = "python";
         const courseColorPicker = document.getElementById("course-color-picker");
         const courseFormat = document.getElementById("course-format");
         const venueLabel = document.getElementById("venue-label");
@@ -38,14 +148,6 @@
         const notesSaveStatus = document.getElementById("notes-save-status");
         const notesSaveLabel = document.getElementById("notes-save-label");
         const pomodoroChimeToggle = document.getElementById("pomodoro-chime");
-        const aiChatWidget = document.getElementById("ai-chat-widget");
-        const aiChatToggle = document.getElementById("ai-chat-toggle");
-        const aiChatMessagesElement = document.getElementById("ai-chat-messages");
-        const aiChatSettingsForm = document.getElementById("ai-chat-settings-form");
-        const aiChatEndpointInput = document.getElementById("ai-chat-endpoint");
-        const aiChatForm = document.getElementById("ai-chat-form");
-        const aiChatInput = document.getElementById("ai-chat-input");
-        const aiChatStatus = document.getElementById("ai-chat-status");
         let courses = loadCourses();
         let editingId = null;
         let toastTimer;
@@ -60,21 +162,19 @@
         let timerInterval = null;
         let noteSaveTimer = null;
         let audioContext = null;
-        let aiChatHistory = [];
-        let aiChatPending = false;
         const savedTheme = readPreference("weekwise-theme-v1");
         const weekendPreference = readPreference(weekendStorageKey);
         const semesterSettings = loadSemesterSettings();
         const savedNote = loadNote();
         noteTitleInput.value = savedNote.title;
-        noteContentInput.innerHTML = savedNote.format === "rich-html"
+        setNoteHtml(savedNote.format === "rich-html"
           ? sanitizeNoteHtml(savedNote.content)
-          : markdownToSafeHtml(savedNote.content);
+          : markdownToSafeHtml(savedNote.content));
         pomodoroChimeToggle.checked = readPreference(chimeStorageKey) !== "false";
         weekendToggle.checked = weekendPreference === "true";
         semesterStartInput.value = semesterSettings.start;
         semesterWeeksInput.value = String(semesterSettings.weeks);
-        if (["sage", "ocean", "lavender", "midnight", "rose", "sand", "slate"].includes(savedTheme)) {
+        if (["mint", "lemon", "peach", "dusk", "pine"].includes(savedTheme)) {
           document.body.dataset.theme = savedTheme;
           themeSelect.value = savedTheme;
         }
@@ -204,7 +304,7 @@
             try {
               localStorage.setItem(notesStorageKey, JSON.stringify({
                 title: noteTitleInput.value,
-                content: sanitizeNoteHtml(noteContentInput.innerHTML),
+                content: serializeNoteHtml(),
                 format: "rich-html"
               }));
               notesSaveStatus.dataset.state = "saved";
@@ -305,12 +405,180 @@
               const href = node.getAttribute("href") || "";
               if (/^(https?:|mailto:)/i.test(href)) element.setAttribute("href", href);
             }
+            if (node.tagName === "PRE") {
+              const language = node.getAttribute("data-language");
+              if (Object.hasOwn(codeLanguages, language)) element.setAttribute("data-language", language);
+              element.textContent = node.textContent;
+              return element;
+            }
             children.forEach(child => element.appendChild(child));
             return element;
           };
           const container = document.createElement("div");
           [...template.content.childNodes].map(clean).forEach(node => container.appendChild(node));
           return container.innerHTML;
+        }
+        // ---- Code block editing ----
+        // In the editor a block is an island (contenteditable=false) holding a language bar and an
+        // editable <pre>. It is stored as <pre data-language="…">plain code</pre>.
+        function codeTextOf(pre) {
+          return pre.textContent.replace(/\n$/, "");
+        }
+        function textOffsetIn(element, container, offset) {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          range.setEnd(container, offset);
+          return range.toString().length;
+        }
+        function codeSelectionIn(pre) {
+          const selection = window.getSelection();
+          if (!selection.rangeCount) return null;
+          const range = selection.getRangeAt(0);
+          if (!pre.contains(range.startContainer) || !pre.contains(range.endContainer)) return null;
+          const length = codeTextOf(pre).length;
+          return {
+            start: Math.min(textOffsetIn(pre, range.startContainer, range.startOffset), length),
+            end: Math.min(textOffsetIn(pre, range.endContainer, range.endOffset), length)
+          };
+        }
+        function placeCaret(element, offset) {
+          const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+          const range = document.createRange();
+          let remaining = offset;
+          let node;
+          let placed = false;
+          while ((node = walker.nextNode())) {
+            if (remaining <= node.length) { range.setStart(node, remaining); placed = true; break; }
+            remaining -= node.length;
+          }
+          if (!placed) { range.selectNodeContents(element); range.collapse(false); }
+          range.collapse(true);
+          const selection = window.getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+        }
+        function renderCode(pre, code, caret = null) {
+          const language = pre.closest(".code-block")?.dataset.language || "plaintext";
+          // The trailing newline keeps an empty last line visible and is never part of the code.
+          pre.innerHTML = highlightCode(code, language) + "\n";
+          if (caret !== null) placeCaret(pre, caret);
+        }
+        function createCodeBlock(language, code) {
+          const block = document.createElement("div");
+          block.className = "code-block";
+          block.contentEditable = "false";
+          block.dataset.language = language;
+          const bar = document.createElement("div");
+          bar.className = "code-block-bar";
+          const select = document.createElement("select");
+          select.className = "code-block-language";
+          select.setAttribute("aria-label", "Code language");
+          Object.entries(codeLanguages).forEach(([id, definition]) => select.add(new Option(definition.label, id, false, id === language)));
+          const copy = document.createElement("button");
+          copy.type = "button";
+          copy.className = "code-block-copy";
+          copy.textContent = "Copy";
+          bar.append(select, copy);
+          const pre = document.createElement("pre");
+          pre.className = "code-block-code";
+          pre.contentEditable = "true";
+          pre.spellcheck = false;
+          pre.setAttribute("role", "textbox");
+          pre.setAttribute("aria-multiline", "true");
+          pre.setAttribute("aria-label", `${codeLanguages[language].label} code`);
+          block.append(bar, pre);
+          renderCode(pre, code);
+          return block;
+        }
+        function hydrateCodeBlocks() {
+          noteContentInput.querySelectorAll("pre").forEach(pre => {
+            if (pre.closest(".code-block")) return;
+            const language = Object.hasOwn(codeLanguages, pre.dataset.language) ? pre.dataset.language : "plaintext";
+            pre.replaceWith(createCodeBlock(language, pre.textContent.replace(/\n$/, "")));
+          });
+        }
+        function serializeNoteHtml() {
+          const clone = noteContentInput.cloneNode(true);
+          clone.querySelectorAll(".code-block").forEach(block => {
+            const pre = document.createElement("pre");
+            pre.dataset.language = block.dataset.language;
+            pre.textContent = codeTextOf(block.querySelector(".code-block-code"));
+            block.replaceWith(pre);
+          });
+          return sanitizeNoteHtml(clone.innerHTML);
+        }
+        function setNoteHtml(html) {
+          noteContentInput.innerHTML = html;
+          hydrateCodeBlocks();
+        }
+        function noteAsPlainText() {
+          // innerText needs layout, so render the stored form off-screen (no language menus or buttons).
+          const box = document.createElement("div");
+          box.style.cssText = "position:fixed;left:-10000px;top:0;width:640px;";
+          box.innerHTML = serializeNoteHtml();
+          document.body.appendChild(box);
+          const text = box.innerText;
+          box.remove();
+          return text;
+        }
+        function insertCodeText(pre, text) {
+          const selection = codeSelectionIn(pre);
+          if (!selection) return;
+          const code = codeTextOf(pre);
+          renderCode(pre, code.slice(0, selection.start) + text + code.slice(selection.end), selection.start + text.length);
+          saveNote();
+        }
+        const codeBracketPairs = { "{": "}", "(": ")", "[": "]" };
+        function autoCloses(block, event) {
+          // Every language except plain text closes brackets automatically.
+          return block.dataset.language !== "plaintext" && !event.ctrlKey && !event.altKey && !event.metaKey;
+        }
+        function replaceCode(pre, code, start, end, text, caret) {
+          renderCode(pre, code.slice(0, start) + text + code.slice(end), caret);
+          saveNote();
+        }
+        function createEmptyParagraph() {
+          const paragraph = document.createElement("p");
+          paragraph.appendChild(document.createElement("br"));
+          return paragraph;
+        }
+        function moveCaretAfterCodeBlock(block) {
+          let next = block.nextElementSibling;
+          if (!next || next.classList.contains("code-block")) {
+            next = createEmptyParagraph();
+            block.after(next);
+          }
+          noteContentInput.focus();
+          const range = document.createRange();
+          range.setStart(next, 0);
+          range.collapse(true);
+          const selection = window.getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+        }
+        function selectionIsInCode() {
+          const node = window.getSelection().anchorNode;
+          const element = node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement;
+          return Boolean(element?.closest(".code-block"));
+        }
+        function insertCodeBlock() {
+          const selection = window.getSelection();
+          const anchor = selection.rangeCount && noteContentInput.contains(selection.anchorNode) ? selection.anchorNode : null;
+          if (selectionIsInCode()) return;
+          const selectedText = anchor ? selection.toString() : "";
+          let topLevel = anchor === noteContentInput ? noteContentInput.childNodes[selection.anchorOffset - 1] || null : anchor;
+          while (topLevel && topLevel.parentNode !== noteContentInput) topLevel = topLevel.parentNode;
+          if (selectedText) selection.deleteFromDocument();
+          const block = createCodeBlock(lastCodeLanguage, selectedText);
+          const emptyLine = topLevel?.nodeType === Node.ELEMENT_NODE && !topLevel.textContent.trim() && !topLevel.matches(".code-block");
+          if (emptyLine) topLevel.replaceWith(block);
+          else if (topLevel) topLevel.after(block);
+          else noteContentInput.append(block);
+          if (!block.nextElementSibling) block.after(createEmptyParagraph());
+          const pre = block.querySelector(".code-block-code");
+          pre.focus();
+          placeCaret(pre, codeTextOf(pre).length);
+          saveNote();
         }
         function appendInlineMarkdown(parent, text) {
           const pattern = /\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)|\*\*(.+?)\*\*|__(.+?)__|\*(.+?)\*|_(.+?)_|`([^`]+)`/g;
@@ -337,6 +605,7 @@
           let paragraph = [];
           let list = null;
           let codeLines = null;
+          let codeLanguageId = "plaintext";
           const flushParagraph = () => {
             if (!paragraph.length) return;
             const element = document.createElement("p");
@@ -351,10 +620,16 @@
               stopList();
               if (codeLines) {
                 const pre = document.createElement("pre");
+                pre.dataset.language = codeLanguageId;
                 pre.textContent = codeLines.join("\n");
                 container.appendChild(pre);
                 codeLines = null;
-              } else codeLines = [];
+              } else {
+                const info = line.trim().slice(3).trim().toLowerCase();
+                const id = codeLanguageAliases[info] || info;
+                codeLanguageId = Object.hasOwn(codeLanguages, id) ? id : "plaintext";
+                codeLines = [];
+              }
               return;
             }
             if (codeLines) { codeLines.push(line); return; }
@@ -389,6 +664,7 @@
           flushParagraph();
           if (codeLines) {
             const pre = document.createElement("pre");
+            pre.dataset.language = codeLanguageId;
             pre.textContent = codeLines.join("\n");
             container.appendChild(pre);
           }
@@ -413,7 +689,7 @@
         }
         function noteAsMarkdown() {
           const container = document.createElement("div");
-          container.innerHTML = sanitizeNoteHtml(noteContentInput.innerHTML);
+          container.innerHTML = serializeNoteHtml();
           return [...container.childNodes].map(node => {
             if (node.nodeType === Node.TEXT_NODE) return node.textContent.trim();
             if (node.nodeType !== Node.ELEMENT_NODE) return "";
@@ -425,7 +701,10 @@
               case "UL": return [...node.children].map((item, index) => `- ${[...item.childNodes].map(markdownInlineFromNode).join("").trim()}`).join("\n");
               case "OL": return [...node.children].map((item, index) => `${index + 1}. ${[...item.childNodes].map(markdownInlineFromNode).join("").trim()}`).join("\n");
               case "BLOCKQUOTE": return content.split("\n").map(line => `> ${line}`).join("\n");
-              case "PRE": return `\`\`\`\n${node.textContent}\n\`\`\``;
+              case "PRE": {
+                const language = node.dataset.language && node.dataset.language !== "plaintext" ? node.dataset.language : "";
+                return `\`\`\`${language}\n${node.textContent}\n\`\`\``;
+              }
               case "HR": return "---";
               case "BR": return "";
               default: return content;
@@ -433,7 +712,7 @@
           }).filter(Boolean).join("\n\n");
         }
         function renderNoteWordCount() {
-          const words = noteContentInput.innerText.trim().match(/\S+/g)?.length || 0;
+          const words = noteAsPlainText().trim().match(/\S+/g)?.length || 0;
           document.getElementById("note-word-count").textContent = `${words} word${words === 1 ? "" : "s"}`;
         }
         function downloadNote(extension) {
@@ -442,7 +721,7 @@
             .replace(/\s+/g, "-")
             .replace(/[. ]+$/g, "")
             .slice(0, 80) || "study-notes";
-          const content = extension === "md" ? noteAsMarkdown() : noteContentInput.innerText.replace(/\n{3,}/g, "\n\n").trim();
+          const content = extension === "md" ? noteAsMarkdown() : noteAsPlainText().replace(/\n{3,}/g, "\n\n").trim();
           const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
           const url = URL.createObjectURL(blob);
           const link = document.createElement("a");
@@ -500,6 +779,7 @@
             const column = document.createElement("div");
             column.className = "day-column";
             column.dataset.day = String(day);
+            if (weekDate(day).toDateString() === new Date().toDateString()) column.classList.add("today");
             const dayCourses = courses.filter(course => course.day === day);
             dayCourses.forEach(course => {
               const start = minutes(course.start);
@@ -547,88 +827,6 @@
           toast.classList.add("visible");
           clearTimeout(toastTimer);
           toastTimer = setTimeout(() => toast.classList.remove("visible"), 2500);
-        }
-        function normalizeAiChatEndpoint(value) {
-          try {
-            const endpoint = new URL(value);
-            const localDevelopment = endpoint.protocol === "http:" &&
-              ["localhost", "127.0.0.1"].includes(endpoint.hostname);
-            if ((endpoint.protocol !== "https:" && !localDevelopment) || endpoint.username || endpoint.password ||
-              endpoint.search || endpoint.hash || !endpoint.pathname.endsWith("/api/chat")) return "";
-            return endpoint.href.replace(/\/$/, "");
-          } catch {
-            return "";
-          }
-        }
-        function updateAiChatConnection() {
-          const endpoint = normalizeAiChatEndpoint(readPreference("weekwise-ai-endpoint-v1") || "");
-          aiChatSettingsForm.hidden = Boolean(endpoint);
-          aiChatForm.hidden = !endpoint;
-          aiChatStatus.textContent = endpoint
-            ? "Connected. Avoid sharing sensitive information."
-            : "Connect your Cloudflare Worker to start chatting.";
-          if (endpoint) aiChatEndpointInput.value = endpoint;
-        }
-        function appendAiChatMessage(role, content, className = "") {
-          const message = document.createElement("p");
-          message.className = `ai-chat-message ai-chat-message-${role}${className ? ` ${className}` : ""}`;
-          message.textContent = content;
-          aiChatMessagesElement.appendChild(message);
-          aiChatMessagesElement.scrollTop = aiChatMessagesElement.scrollHeight;
-          return message;
-        }
-        async function sendAiChatMessage(event) {
-          event.preventDefault();
-          const content = aiChatInput.value.trim();
-          const endpoint = normalizeAiChatEndpoint(readPreference("weekwise-ai-endpoint-v1") || "");
-          if (!content || !endpoint || aiChatPending) return;
-          aiChatHistory.push({ role: "user", content });
-          appendAiChatMessage("user", content);
-          aiChatInput.value = "";
-          aiChatPending = true;
-          aiChatForm.querySelector("button[type='submit']").disabled = true;
-          const pendingMessage = appendAiChatMessage("assistant", "Thinking…", "is-pending");
-          const controller = new AbortController();
-          const timeout = setTimeout(() => controller.abort(), 45000);
-          try {
-            const response = await fetch(endpoint, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ messages: aiChatHistory.slice(-12).filter((message, index, history) =>
-                index !== 0 || message.role !== "assistant"
-              ) }),
-              signal: controller.signal
-            });
-            const result = await response.json().catch(() => null);
-            if (!response.ok) {
-              const message = response.status === 429
-                ? "The chat is busy right now. Please try again in a minute."
-                : result?.error || "I couldn't get a reply. Please try again.";
-              throw new Error(message);
-            }
-            if (typeof result?.reply !== "string" || !result.reply.trim()) {
-              throw new Error("The AI service returned an empty reply. Please try again.");
-            }
-            pendingMessage.remove();
-            aiChatHistory.push({ role: "assistant", content: result.reply });
-            appendAiChatMessage("assistant", result.reply);
-            aiChatStatus.textContent = "Connected. Avoid sharing sensitive information.";
-          } catch (chatError) {
-            console.error("Weekwise AI request failed.", chatError);
-            if (aiChatHistory.at(-1)?.role === "user" && aiChatHistory.at(-1).content === content) {
-              aiChatHistory.pop();
-            }
-            pendingMessage.textContent = chatError.name === "AbortError"
-              ? "That took too long. Please try again."
-              : chatError.message || "I couldn't connect. Check your Worker URL and try again.";
-            pendingMessage.classList.add("has-error");
-            aiChatStatus.textContent = "Message not sent. Check the connection or try again.";
-          } finally {
-            clearTimeout(timeout);
-            aiChatPending = false;
-            aiChatForm.querySelector("button[type='submit']").disabled = false;
-            aiChatInput.focus();
-          }
         }
         function showPage(page) {
           const pages = {
@@ -1035,83 +1233,173 @@
         noteContentInput.addEventListener("input", saveNote);
         noteContentInput.addEventListener("paste", event => {
           event.preventDefault();
-          const text = event.clipboardData?.getData("text/plain") || "";
-          document.execCommand("insertText", false, text);
+          const text = (event.clipboardData?.getData("text/plain") || "").replace(/\r\n?/g, "\n");
+          const pre = event.target.closest?.(".code-block-code");
+          if (pre) insertCodeText(pre, text);
+          else document.execCommand("insertText", false, text);
+        });
+        // Re-colour code as it is typed, keeping the caret where it was.
+        noteContentInput.addEventListener("input", event => {
+          const pre = event.target.closest?.(".code-block-code");
+          if (!pre || event.isComposing) return;
+          const selection = codeSelectionIn(pre);
+          renderCode(pre, codeTextOf(pre), selection ? selection.end : null);
+        });
+        noteContentInput.addEventListener("compositionend", event => {
+          const pre = event.target.closest?.(".code-block-code");
+          if (!pre) return;
+          const selection = codeSelectionIn(pre);
+          renderCode(pre, codeTextOf(pre), selection ? selection.end : null);
+          saveNote();
+        });
+        noteContentInput.addEventListener("keydown", event => {
+          const pre = event.target.closest?.(".code-block-code");
+          if (!pre && (event.key === "Backspace" || event.key === "Delete")) {
+            // Stop the browser from deleting a whole code block when backspacing into it.
+            const selection = window.getSelection();
+            if (!selection.rangeCount || !selection.isCollapsed) return;
+            const range = selection.getRangeAt(0);
+            let line = range.startContainer;
+            while (line && line.parentNode !== noteContentInput) line = line.parentNode;
+            if (!line || line.nodeType !== Node.ELEMENT_NODE) return;
+            const beforeCaret = textOffsetIn(line, range.startContainer, range.startOffset);
+            const neighbour = event.key === "Backspace" ? line.previousElementSibling : line.nextElementSibling;
+            const atEdge = event.key === "Backspace" ? beforeCaret === 0 : beforeCaret >= line.textContent.length;
+            if (atEdge && neighbour?.classList.contains("code-block")) {
+              event.preventDefault();
+              if (event.key === "Backspace" && !line.textContent.trim()) line.remove();
+              const target = neighbour.querySelector(".code-block-code");
+              target.focus();
+              placeCaret(target, event.key === "Backspace" ? codeTextOf(target).length : 0);
+              saveNote();
+            }
+            return;
+          }
+          if (!pre || event.isComposing) return;
+          const block = pre.closest(".code-block");
+          const selection = codeSelectionIn(pre);
+          const code = codeTextOf(pre);
+          if (event.key === "Tab" && !event.shiftKey) {
+            event.preventDefault();
+            insertCodeText(pre, "    ");
+          } else if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+            event.preventDefault();
+            moveCaretAfterCodeBlock(block);
+          } else if (event.key === "Enter") {
+            event.preventDefault();
+            const caret = selection ? selection.start : code.length;
+            const lineStart = code.lastIndexOf("\n", caret - 1) + 1;
+            const indent = code.slice(lineStart).match(/^[ \t]*/)[0];
+            const opensBlock = /[:{[(]\s*$/.test(code.slice(lineStart, caret));
+            const end = selection ? selection.end : caret;
+            if (selection && selection.start === end && codeBracketPairs[code[caret - 1]] === code[caret]) {
+              // Enter between a pair like {} puts the closer on its own line with the caret indented inside.
+              const inner = "\n" + indent + "    ";
+              replaceCode(pre, code, caret, caret, inner + "\n" + indent, caret + inner.length);
+            } else {
+              insertCodeText(pre, "\n" + indent + (opensBlock ? "    " : ""));
+            }
+          } else if (autoCloses(block, event) && selection && codeBracketPairs[event.key]) {
+            // Typing an opening bracket adds its closer. With code selected, the selection is wrapped.
+            const { start, end } = selection;
+            const closer = codeBracketPairs[event.key];
+            if (start !== end) {
+              event.preventDefault();
+              replaceCode(pre, code, start, end, event.key + code.slice(start, end) + closer, end + 2);
+            } else if (/^(?:\s|[)\]};,]|$)/.test(code.slice(start, start + 1))) {
+              event.preventDefault();
+              replaceCode(pre, code, start, start, event.key + closer, start + 1);
+            }
+          } else if (["}", "]", ")"].includes(event.key) && selection && selection.start === selection.end) {
+            if (autoCloses(block, event) && code[selection.start] === event.key) {
+              // The closer is already there (added automatically), so step over it instead of doubling it.
+              event.preventDefault();
+              placeCaret(pre, selection.start + 1);
+              return;
+            }
+            // A closing bracket typed on a blank, indented line drops back one level.
+            const lineStart = code.lastIndexOf("\n", selection.start - 1) + 1;
+            const beforeCaret = code.slice(lineStart, selection.start);
+            if (beforeCaret.length >= 4 && /^ +$/.test(beforeCaret)) {
+              event.preventDefault();
+              const next = code.slice(0, selection.start - 4) + event.key + code.slice(selection.start);
+              renderCode(pre, next, selection.start - 3);
+              saveNote();
+            }
+          } else if (event.key === "ArrowDown" && selection && selection.start === selection.end && selection.end >= code.length) {
+            event.preventDefault();
+            moveCaretAfterCodeBlock(block);
+          } else if (event.key === "Backspace" && !code) {
+            event.preventDefault();
+            const paragraph = createEmptyParagraph();
+            block.replaceWith(paragraph);
+            noteContentInput.focus();
+            const range = document.createRange();
+            range.setStart(paragraph, 0);
+            range.collapse(true);
+            window.getSelection().removeAllRanges();
+            window.getSelection().addRange(range);
+            saveNote();
+          } else if ((event.key === "Backspace" || event.key === "Delete") && selection && !event.ctrlKey && !event.altKey && !event.metaKey) {
+            // Deleting is done here so the browser never removes the block's hidden end-of-code newline.
+            event.preventDefault();
+            let { start, end } = selection;
+            if (start === end) {
+              if (event.key === "Backspace") {
+                // Backspace inside an empty pair like {} removes both brackets.
+                if (codeBracketPairs[code[start - 1]] && codeBracketPairs[code[start - 1]] === code[start]) end += 1;
+                start = Math.max(0, start - 1);
+              } else end = Math.min(code.length, end + 1);
+            }
+            renderCode(pre, code.slice(0, start) + code.slice(end), start);
+            saveNote();
+          }
+        });
+        // Keep the caret inside the code itself, never after the hidden end-of-code newline.
+        document.addEventListener("selectionchange", () => {
+          const selection = window.getSelection();
+          if (!selection.rangeCount || !selection.isCollapsed) return;
+          const node = selection.anchorNode;
+          const pre = (node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement)?.closest(".code-block-code");
+          if (!pre) return;
+          const length = codeTextOf(pre).length;
+          if (textOffsetIn(pre, node, selection.anchorOffset) > length) placeCaret(pre, length);
+        });
+        noteContentInput.addEventListener("change", event => {
+          if (!event.target.matches(".code-block-language")) return;
+          const block = event.target.closest(".code-block");
+          const pre = block.querySelector(".code-block-code");
+          block.dataset.language = event.target.value;
+          lastCodeLanguage = event.target.value;
+          pre.setAttribute("aria-label", `${codeLanguages[event.target.value].label} code`);
+          renderCode(pre, codeTextOf(pre));
+          saveNote();
+        });
+        noteContentInput.addEventListener("click", event => {
+          const copyButton = event.target.closest?.(".code-block-copy");
+          if (!copyButton) return;
+          const code = codeTextOf(copyButton.closest(".code-block").querySelector(".code-block-code"));
+          navigator.clipboard.writeText(code)
+            .then(() => showToast("Code copied"))
+            .catch(() => showToast("Couldn't copy. Select the code and press Ctrl+C."));
         });
         document.querySelectorAll(".note-format-button").forEach(button => {
           button.addEventListener("mousedown", event => event.preventDefault());
+        });
+        document.querySelectorAll(".note-format-button[data-command]").forEach(button => {
           button.addEventListener("click", () => {
+            if (selectionIsInCode()) return;
             noteContentInput.focus();
             document.execCommand(button.dataset.command, false, null);
             saveNote();
           });
         });
+        document.getElementById("note-code-button").addEventListener("click", () => {
+          if (!noteContentInput.contains(window.getSelection().anchorNode)) noteContentInput.focus();
+          insertCodeBlock();
+        });
         document.getElementById("download-txt-button").addEventListener("click", () => downloadNote("txt"));
         document.getElementById("download-md-button").addEventListener("click", () => downloadNote("md"));
-        aiChatToggle.addEventListener("click", () => {
-          const opening = aiChatWidget.hidden;
-          aiChatWidget.hidden = !opening;
-          aiChatToggle.setAttribute("aria-expanded", String(opening));
-          if (opening) (aiChatSettingsForm.hidden ? aiChatInput : aiChatEndpointInput).focus();
-        });
-        document.getElementById("ai-chat-close").addEventListener("click", () => {
-          aiChatWidget.hidden = true;
-          aiChatToggle.setAttribute("aria-expanded", "false");
-          aiChatToggle.focus();
-        });
-        document.getElementById("ai-chat-settings-toggle").addEventListener("click", () => {
-          if (!normalizeAiChatEndpoint(readPreference("weekwise-ai-endpoint-v1") || "")) {
-            aiChatSettingsForm.hidden = false;
-            aiChatEndpointInput.focus();
-            return;
-          }
-          aiChatSettingsForm.hidden = !aiChatSettingsForm.hidden;
-          if (!aiChatSettingsForm.hidden) aiChatEndpointInput.focus();
-        });
-        aiChatSettingsForm.addEventListener("submit", event => {
-          event.preventDefault();
-          const endpoint = normalizeAiChatEndpoint(aiChatEndpointInput.value.trim());
-          if (!endpoint) {
-            aiChatStatus.textContent = "Enter a secure HTTPS Worker URL ending in /api/chat.";
-            aiChatEndpointInput.focus();
-            return;
-          }
-          try {
-            localStorage.setItem("weekwise-ai-endpoint-v1", endpoint);
-            aiChatHistory = [];
-            aiChatMessagesElement.replaceChildren();
-            appendAiChatMessage("assistant", "Connected! Ask me anything.");
-            updateAiChatConnection();
-            document.getElementById("ai-chat-disconnect").hidden = false;
-            aiChatInput.focus();
-          } catch (storageError) {
-            console.error("Could not save the Weekwise AI endpoint.", storageError);
-            aiChatStatus.textContent = "Could not save the connection in this browser.";
-          }
-        });
-        document.getElementById("ai-chat-disconnect").addEventListener("click", () => {
-          try {
-            localStorage.removeItem("weekwise-ai-endpoint-v1");
-            aiChatHistory = [];
-            aiChatMessagesElement.replaceChildren();
-            appendAiChatMessage("assistant", "Hi! Ask me anything—from a quick study question to a general topic.");
-            aiChatSettingsForm.hidden = false;
-            aiChatEndpointInput.value = "";
-            document.getElementById("ai-chat-disconnect").hidden = true;
-            updateAiChatConnection();
-            aiChatEndpointInput.focus();
-          } catch (storageError) {
-            console.error("Could not disconnect the Weekwise AI endpoint.", storageError);
-            aiChatStatus.textContent = "Could not update the connection in this browser.";
-          }
-        });
-        aiChatForm.addEventListener("submit", sendAiChatMessage);
-        aiChatInput.addEventListener("keydown", event => {
-          if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-            event.preventDefault();
-            aiChatForm.requestSubmit();
-          }
-        });
         document.getElementById("exam-form").addEventListener("submit", event => {
           event.preventDefault();
           const name = document.getElementById("exam-name").value.trim();
@@ -1212,16 +1500,16 @@
             renderWeek();
           } else if (event.key === "weekwise-theme-v1") {
             const theme = event.newValue;
-            if (["sage", "ocean", "lavender", "midnight", "rose", "sand", "slate"].includes(theme)) {
+            if (["mint", "lemon", "peach", "dusk", "pine"].includes(theme)) {
               document.body.dataset.theme = theme;
               themeSelect.value = theme;
             }
           } else if (event.key === notesStorageKey) {
             const note = loadNote();
             noteTitleInput.value = note.title;
-            noteContentInput.innerHTML = note.format === "rich-html"
+            setNoteHtml(note.format === "rich-html"
               ? sanitizeNoteHtml(note.content)
-              : markdownToSafeHtml(note.content);
+              : markdownToSafeHtml(note.content));
             renderNoteWordCount();
           } else if (event.key === chimeStorageKey) {
             pomodoroChimeToggle.checked = event.newValue !== "false";
@@ -1236,8 +1524,6 @@
         renderTodos();
         renderPomodoro();
         renderNoteWordCount();
-        updateAiChatConnection();
-        document.getElementById("ai-chat-disconnect").hidden = !normalizeAiChatEndpoint(readPreference("weekwise-ai-endpoint-v1") || "");
         showPage(({ "#study-hub": "study", "#notes": "notes" })[window.location.hash] || "planner");
         setInterval(renderExams, 60000);
         setInterval(renderSemesterProgress, 3600000);
