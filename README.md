@@ -17,6 +17,8 @@ Weekwise is a lightweight weekly timetable and study planner that runs directly 
 - View a weekly timetable, with an option to include Saturday and Sunday.
 - Schedule classes to the minute on an aligned hourly grid with quarter-hour guides.
 - Choose from 18 distinct course colors in a grid palette. A course has one color, shared by all of its classes.
+- Open a **Today** tab that shows your day at a glance: classes (with a NOW marker), to-dos due soon or planned for today, and exams in the next 14 days.
+- Plan the week on the **This week** board on the Today tab: drag a to-do onto a day, or tap it and tap a day, or use the keyboard, to pick the days you will work on it. A to-do can have no deadline and can be planned on several days; days with 4 or more unfinished to-dos are marked busy. Planned days also show in the Study Hub and on course pages.
 - Keep a **Courses** tab with every course (name, optional code, instructor and credits), its next class and its open to-dos. Matching course names, ignoring capital letters and surrounding spaces, always reach the same course.
 - Open a **course page** that gathers the course's classes, upcoming exams and unfinished to-dos, notes, and focus time this week, with an optional weekly focus goal in hours.
 - Write **many notes**, each with a title, an optional course tag, search across titles and text (including code blocks), and notes grouped by course. Delete asks first.

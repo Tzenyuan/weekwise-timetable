@@ -2,7 +2,7 @@
 // All user text goes in through textContent.
 import { DAYS, PALETTE, localDateString, parseLocalDate, dateOrdinal, minutes, editedLabel } from "./ui.js";
 import { addCourse, updateCourse, deleteCourse } from "./store.js";
-import { focusMinutes, nextClass, nextClassLabel, comingUp, deleteCourseMessage } from "./selectors.js";
+import { focusMinutes, nextClass, nextClassLabel, comingUp, deleteCourseMessage, plannedDaysLabel } from "./selectors.js";
 import { openClassForm } from "./timetable.js";
 import { openNote, createNote } from "./notes.js";
 
@@ -238,6 +238,8 @@ function renderDetail(course) {
     const row = el("div", "dash-row");
     const left = el("span", "dash-row-main dash-row-inline");
     left.append(el("span", `dash-tag dash-tag-${item.kind}`, item.kind === "exam" ? "Exam" : "To-do"), el("span", "dash-row-title", item.title));
+    const planned = item.kind === "todo" ? plannedDaysLabel(data.todos.find(todo => todo.id === item.id) || {}, localDateString(now)) : "";
+    if (planned) left.append(el("span", "dash-row-sub", planned));
     row.append(left, el("span", "dash-row-when", relativeDay(item.date, item.kind)));
     return row;
   }) : [el("p", "dash-empty", "Nothing coming up.")]));
@@ -299,7 +301,7 @@ function submitItemForm(event) {
   const courseId = currentCourseId;
   const saved = store.update((draft, { newId }) => {
     if (kind === "exam") draft.exams.push({ id: newId("e"), name: title, date, courseId });
-    else draft.todos.push({ id: newId("t"), title, deadline: date, done: false, courseId });
+    else draft.todos.push({ id: newId("t"), title, deadline: date, done: false, courseId, workDays: [], doneOn: null });
   });
   resetItemForm();
   if (saved) showToast(kind === "exam" ? "Exam countdown added" : "Task added to your list");

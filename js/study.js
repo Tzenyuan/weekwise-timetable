@@ -1,5 +1,6 @@
 // Study hub: exams, to-dos and the Pomodoro timer with its chime.
 import { localDateString, parseLocalDate, dateOrdinal } from "./ui.js";
+import { plannedDaysLabel } from "./selectors.js";
 import { addFocusSession, setTodoDone } from "./store.js";
 
 const chimeStorageKey = "weekwise-pomodoro-chime-v1";
@@ -97,8 +98,8 @@ function renderExams() {
 function renderTodos() {
   const list = document.getElementById("todo-list");
   list.replaceChildren();
-  const validTodos = data.todos.filter(todo => todo && typeof todo.id === "string" && typeof todo.title === "string" && parseLocalDate(todo.deadline))
-    .sort((a, b) => Number(a.done) - Number(b.done) || a.deadline.localeCompare(b.deadline));
+  const validTodos = data.todos.filter(todo => todo && typeof todo.id === "string" && typeof todo.title === "string" && (!todo.deadline || parseLocalDate(todo.deadline)))
+    .sort((a, b) => Number(a.done) - Number(b.done) || Number(!a.deadline) - Number(!b.deadline) || (a.deadline || "").localeCompare(b.deadline || ""));
   if (!validTodos.length) {
     const empty = document.createElement("p");
     empty.className = "study-empty";
@@ -125,9 +126,14 @@ function renderTodos() {
     title.className = "todo-title";
     title.textContent = todo.title;
     const deadline = document.createElement("div");
-    deadline.className = `todo-deadline${!todo.done && todo.deadline < today ? " todo-overdue" : ""}`;
-    const deadlineDate = parseLocalDate(todo.deadline);
-    deadline.textContent = `${!todo.done && todo.deadline < today ? "Overdue · " : "Due "}${new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(deadlineDate)}`;
+    const hasDeadline = Boolean(todo.deadline);
+    deadline.className = `todo-deadline${hasDeadline && !todo.done && todo.deadline < today ? " todo-overdue" : ""}`;
+    if (hasDeadline) {
+      const deadlineDate = parseLocalDate(todo.deadline);
+      deadline.textContent = `${!todo.done && todo.deadline < today ? "Overdue · " : "Due "}${new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(deadlineDate)}`;
+    } else {
+      deadline.textContent = "No deadline";
+    }
     const remove = document.createElement("button");
     remove.className = "todo-remove";
     remove.type = "button";
@@ -137,6 +143,13 @@ function renderTodos() {
       store.update(draft => { draft.todos = draft.todos.filter(entry => entry.id !== todo.id); });
     });
     copy.append(title, deadline);
+    const planned = plannedDaysLabel(todo, today);
+    if (planned) {
+      const plannedLine = document.createElement("div");
+      plannedLine.className = "todo-deadline";
+      plannedLine.textContent = planned;
+      copy.append(plannedLine);
+    }
     const todoChip = courseChip(todo.courseId);
     if (todoChip) copy.append(todoChip);
     item.append(checkbox, copy, remove);
@@ -259,7 +272,7 @@ export function init(context) {
     const deadline = document.getElementById("todo-deadline-input").value;
     if (!title || !parseLocalDate(deadline)) return;
     const courseId = document.getElementById("todo-course").value || null;
-    const saved = store.update((draft, { newId }) => { draft.todos.push({ id: newId("t"), title, deadline, done: false, courseId }); });
+    const saved = store.update((draft, { newId }) => { draft.todos.push({ id: newId("t"), title, deadline, done: false, courseId, workDays: [], doneOn: null }); });
     event.currentTarget.reset();
     renderCourseSelects();
     if (saved) showToast("Task added to your list");
