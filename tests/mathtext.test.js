@@ -90,3 +90,26 @@ test("symbol sets have twelve buttons each with label, title and template", () =
   assert.ok(MATH_SYMBOLS.some(symbol => symbol.template === "\\frac{|}{}"));
   assert.ok(GREEK_SYMBOLS.some(symbol => symbol.template === "\\pi"));
 });
+
+test("findInlineMath leaves price ranges and bracketed prices alone", () => {
+  assert.equal(findInlineMath("costs $5-$"), null);
+  assert.equal(findInlineMath("costs $5/$"), null);
+  assert.equal(findInlineMath("costs $20+$"), null);
+  assert.equal(findInlineMath("between $5–$"), null);
+  assert.equal(findInlineMath("We spent $5 on food ($"), null);
+  assert.equal(findInlineMath("$5,$"), null);
+});
+
+test("findInlineMath still converts math that starts with a digit", () => {
+  assert.deepEqual(findInlineMath("$2x+1$"), { start: 0, latex: "2x+1" });
+  assert.deepEqual(findInlineMath("$3^2$"), { start: 0, latex: "3^2" });
+});
+
+test("splitMathMarkdown leaves a price range as text", () => {
+  assert.deepEqual(splitMathMarkdown("costs $5-$10 total"), [{ type: "text", value: "costs $5-$10 total" }]);
+  assert.deepEqual(splitMathMarkdown("($3 or $4)"), [{ type: "text", value: "($3 or $4)" }]);
+});
+
+test("splitMathMarkdown needs no digit right after the closing $", () => {
+  assert.deepEqual(splitMathMarkdown("from $a$5"), [{ type: "text", value: "from $a$5" }]);
+});

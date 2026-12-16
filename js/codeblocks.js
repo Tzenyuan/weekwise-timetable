@@ -2,7 +2,7 @@
 // holding a language bar and an editable <pre>. It is stored as <pre data-language="...">plain code</pre>.
 import { codeLanguages, highlightCode } from "./highlight.js";
 import { sanitizeNoteHtml } from "./editor.js";
-import { serializeMath } from "./mathblocks.js";
+import { serializeMath, insertPlainText } from "./mathblocks.js";
 
 let lastCodeLanguage = "python";
 let notifyChange = () => {};
@@ -161,7 +161,8 @@ export function attachCodeBlockEditing(root, { onChange, showToast }) {
     const text = (event.clipboardData?.getData("text/plain") || "").replace(/\r\n?/g, "\n");
     const pre = event.target.closest?.(".code-block-code");
     if (pre) insertCodeText(pre, text);
-    else document.execCommand("insertText", false, text);
+    else if (event.target.closest?.(".math-block-input")) document.execCommand("insertText", false, text);
+    else insertPlainText(root, text);
   });
   // Re-colour code as it is typed, keeping the caret where it was.
   root.addEventListener("input", event => {

@@ -7,9 +7,11 @@ function isEscaped(text, index) {
 }
 
 // A $…$ run is math only if it is not empty, has no space just inside either $,
-// and is not just a number (so "$5 and $10" stays text).
+// is not just a number, and is not a price followed by a range or bracket sign
+// (so "$5 and $10", "$5-$10" and "$5 on food ($3)" stay text).
 function isInlineMath(latex) {
-  return latex !== "" && !/^\s/.test(latex) && !/\s$/.test(latex) && !/^[\d.,]+$/.test(latex);
+  if (latex === "" || /^\s/.test(latex) || /\s$/.test(latex) || /^[\d.,]+$/.test(latex)) return false;
+  return !(/^\d/.test(latex) && /[-\u2013\u2014+\/(,]$/.test(latex));
 }
 
 function nextDollar(text, from) {
@@ -45,7 +47,8 @@ export function splitMathMarkdown(line) {
     const close = line[open + 1] === "$" ? -1 : nextDollar(line, open + 1);
     if (close < 0) break;
     const latex = line.slice(open + 1, close);
-    if (isInlineMath(latex)) {
+    // As in Pandoc, a digit right after the closing $ means it was a price, not math.
+    if (isInlineMath(latex) && !/\d/.test(line[close + 1] || "")) {
       pushText(line.slice(cursor, open));
       parts.push({ type: "math", value: latex });
       cursor = close + 1;

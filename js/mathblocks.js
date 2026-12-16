@@ -1,6 +1,6 @@
 // Math inside the note editor (DOM). Math is rendered by KaTeX into non-editable islands
 // and stored as LaTeX source only: <span data-math> inline, <div data-math-display> on its own line.
-import { findInlineMath, insertTemplate, MATH_SYMBOLS, GREEK_SYMBOLS } from "./mathtext.js";
+import { findInlineMath, insertTemplate, splitMathMarkdown, displayMathOneLine, MATH_SYMBOLS, GREEK_SYMBOLS } from "./mathtext.js";
 
 const KATEX_OPTIONS = { throwOnError: true, trust: false, strict: "ignore", maxSize: 20, maxExpand: 200 };
 let notifyChange = () => {};
@@ -103,27 +103,20 @@ function convertTypedInlineMath(root) {
   notifyChange();
 }
 
-function closeInlineEditor(save) {
+// returnCaret: after Enter or Escape the caret goes back into the note just after the math,
+// so typing carries on. When the editor closes because focus moved elsewhere, focus is left alone.
+function closeInlineEditor(save, returnCaret = false) {
   if (!editor) return;
   const { island, panel, input, original } = editor;
   editor = null;
   panel.remove();
   const latex = save ? input.value.trim() : original;
   if (!island.isConnected) return;
+  const root = island.closest(".note-editor");
   if (!latex) {
-    const parent = island.parentNode;
-    const next = island.nextSibling;
-    island.remove();
-    parent.normalize?.();
-    const root = parent.closest?.(".note-editor") || parent;
-    root.focus();
-    if (next?.isConnected) {
-      const range = document.createRange();
-      range.setStartBefore(next);
-      range.collapse(true);
-      window.getSelection().removeAllRanges();
-      window.getSelection().addRange(range);
-    }
+    const marker = document.createTextNode("");
+    island.replaceWith(marker);
+    if (returnCaret && root) { root.focus(); caretAfter(marker); }
     notifyChange();
     return;
   }
@@ -133,7 +126,7 @@ function closeInlineEditor(save) {
   } else if (!save) {
     setInlineLatex(island, original);
   }
-  island.focus();
+  if (returnCaret && root) { root.focus(); caretAfter(island); }
 }
 
 function openInlineEditor(island) {
@@ -167,8 +160,8 @@ function openInlineEditor(island) {
   update();
   input.addEventListener("input", update);
   input.addEventListener("keydown", event => {
-    if (event.key === "Enter") { event.preventDefault(); closeInlineEditor(true); }
-    else if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeInlineEditor(false); }
+    if (event.key === "Enter") { event.preventDefault(); closeInlineEditor(true, true); }
+    else if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeInlineEditor(false, true); }
   });
   input.addEventListener("blur", () => setTimeout(() => {
     if (editor?.input === input && !panel.contains(document.activeElement)) closeInlineEditor(true);
@@ -180,6 +173,7 @@ function openInlineEditor(island) {
 export function attachMathEditing(root, { onChange }) {
   notifyChange = onChange;
   attachMathBlockEditing(root);
+  attachMathClipboard(root);
   root.addEventListener("input", event => {
     if (event.isComposing || event.inputType !== "insertText" || !event.data?.endsWith("$")) return;
     convertTypedInlineMath(root);
@@ -378,8 +372,9 @@ function attachMathBlockEditing(root) {
     renderBlockPreview(block);
   });
   root.addEventListener("mousedown", event => {
-    // Keep the caret in the LaTeX box while a symbol button is clicked.
-    if (event.target.closest?.(".math-symbol")) event.preventDefault();
+    // Keep focus in the LaTeX box while a button in the box is clicked (Safari never focuses
+    // buttons, so without this the box would close before the click lands).
+    if (event.target.closest?.(".math-block-editor button")) event.preventDefault();
   });
   root.addEventListener("click", event => {
     const block = event.target.closest?.(".math-block");
@@ -457,4 +452,73 @@ function attachMathBlockEditing(root) {
       }
     });
   });
+}
+
+// ---- Copy, cut and paste keep math as LaTeX ($…$ and $$…$$) instead of KaTeX's rendered text ----
+
+function selectionTextWithMath(range) {
+  const box = document.createElement("div");
+  box.appendChild(range.cloneContents());
+  if (!box.querySelector(".math-inline, .math-block")) return null;
+  serializeMath(box);
+  box.querySelectorAll("span[data-math]").forEach(span => span.replaceWith(`$${span.dataset.math}$`));
+  box.querySelectorAll("div[data-math-display]").forEach(div => {
+    const line = document.createElement("div");
+    line.textContent = `$$${div.dataset.mathDisplay}$$`;
+    div.replaceWith(line);
+  });
+  // innerText needs layout to turn blocks into line breaks, so measure it off-screen.
+  box.style.cssText = "position:fixed;left:-10000px;top:0;width:640px;";
+  document.body.appendChild(box);
+  const text = box.innerText.replace(/​/g, "");
+  box.remove();
+  return text;
+}
+
+function attachMathClipboard(root) {
+  const handle = event => {
+    const selection = window.getSelection();
+    if (!selection.rangeCount || selection.isCollapsed) return;
+    const range = selection.getRangeAt(0);
+    if (!root.contains(range.commonAncestorContainer)) return;
+    const text = selectionTextWithMath(range);
+    if (text === null) return;
+    event.preventDefault();
+    event.clipboardData.setData("text/plain", text);
+    if (event.type === "cut") {
+      selection.deleteFromDocument();
+      notifyChange();
+    }
+  };
+  root.addEventListener("copy", handle);
+  root.addEventListener("cut", handle);
+}
+
+// Pasted plain text: every $…$ pair (and a $$…$$ line) becomes math; the rest goes in as typed text.
+export function insertPlainText(root, text) {
+  if (!text.includes("$")) { document.execCommand("insertText", false, text); return; }
+  const insertNode = node => {
+    const selection = window.getSelection();
+    if (!selection.rangeCount) return;
+    const range = selection.getRangeAt(0);
+    range.deleteContents();
+    const holder = document.createTextNode("​");
+    range.insertNode(holder);
+    range.insertNode(node);
+    const caret = document.createRange();
+    caret.setStart(holder, 1);
+    caret.collapse(true);
+    selection.removeAllRanges();
+    selection.addRange(caret);
+  };
+  text.split("\n").forEach((line, index) => {
+    if (index > 0) document.execCommand("insertText", false, "\n");
+    const display = displayMathOneLine(line);
+    if (display) { insertNode(createInlineMath(display)); return; }
+    splitMathMarkdown(line).forEach(part => {
+      if (part.type === "math") insertNode(createInlineMath(part.value));
+      else if (part.value) document.execCommand("insertText", false, part.value);
+    });
+  });
+  notifyChange();
 }
