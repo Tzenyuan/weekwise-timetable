@@ -101,7 +101,8 @@
               <form id="course-form">
                 <div class="field">
                   <label for="course-name">Course name</label>
-                  <input id="course-name" name="name" placeholder="e.g. Introduction to Design" maxlength="120" required />
+                  <input id="course-name" name="name" placeholder="e.g. Introduction to Design" maxlength="120" list="course-options" autocomplete="off" required />
+                  <datalist id="course-options"></datalist>
                 </div>
                 <div class="field">
                   <label for="course-type">Class type</label>
@@ -181,6 +182,7 @@
               <form id="exam-form" class="study-form">
                 <input id="exam-name" type="text" placeholder="Exam name" maxlength="60" aria-label="Exam name" required />
                 <input id="exam-date" type="date" aria-label="Exam date" required />
+                <select id="exam-course" aria-label="Course"></select>
                 <button class="button button-primary" type="submit">Add exam</button>
               </form>
               <div class="exam-list" id="exam-list"></div>
@@ -195,6 +197,7 @@
                   <button class="button button-primary" type="button" id="pomodoro-toggle">Start focus</button>
                   <button class="button button-secondary" type="button" id="pomodoro-reset">Reset</button>
                 </div>
+                <label class="pomodoro-course">Studying: <select id="pomodoro-course" aria-label="Studying"></select></label>
                 <div class="pomodoro-settings">
                   <label>Focus <input id="focus-minutes" type="number" min="1" max="90" value="25" aria-label="Focus minutes" /> min</label>
                   <label>Break <input id="break-minutes" type="number" min="1" max="30" value="5" aria-label="Break minutes" /> min</label>
@@ -212,6 +215,7 @@
               <form id="todo-form" class="study-form">
                 <input id="todo-title-input" type="text" placeholder="What needs to get done?" maxlength="100" aria-label="Task" required />
                 <input id="todo-deadline-input" type="date" aria-label="Task deadline" required />
+                <select id="todo-course" aria-label="Course"></select>
                 <button class="button button-primary" type="submit">Add task</button>
               </form>
               <div class="todo-list" id="todo-list"></div>

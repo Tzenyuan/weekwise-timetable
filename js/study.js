@@ -1,8 +1,7 @@
 // Study hub: exams, to-dos and the Pomodoro timer with its chime.
 import { localDateString, parseLocalDate, dateOrdinal } from "./ui.js";
+import { addFocusSession } from "./store.js";
 
-const examsStorageKey = "weekwise-exams-v1";
-const todosStorageKey = "weekwise-todos-v1";
 const chimeStorageKey = "weekwise-pomodoro-chime-v1";
 
 const pomodoroChimeToggle = document.getElementById("pomodoro-chime");
@@ -10,8 +9,8 @@ const pomodoroChimeToggle = document.getElementById("pomodoro-chime");
 let showToast;
 let setSaveStatus;
 let savePreference;
-let exams = [];
-let todos = [];
+let store;
+let data = null;
 let timerMode = "focus";
 let timerRunning = false;
 let timerRemaining = 25 * 60;
@@ -19,31 +18,42 @@ let timerDeadline = 0;
 let timerInterval = null;
 let audioContext = null;
 
-function loadCollection(key) {
-  try {
-    const saved = JSON.parse(localStorage.getItem(key) || "[]");
-    return Array.isArray(saved) ? saved : [];
-  } catch (storageError) {
-    console.error(`Could not load saved data for ${key}.`, storageError);
-    return [];
-  }
+function courseById(id) {
+  return id ? data.courses.find(course => course.id === id) || null : null;
 }
-function saveCollection(key, collection) {
-  try {
-    localStorage.setItem(key, JSON.stringify(collection));
-    setSaveStatus("saved", "Auto-saved");
-  } catch (storageError) {
-    console.error(`Could not save data for ${key}.`, storageError);
-    setSaveStatus("error", "Save failed");
-    showToast("Could not save this study data in your browser.");
-  }
+function courseChip(courseId) {
+  const course = courseById(courseId);
+  if (!course) return null;
+  const chip = document.createElement("div");
+  chip.className = "course-chip";
+  chip.style.setProperty("--chip", course.color);
+  chip.textContent = course.name;
+  return chip;
+}
+// Fills a course <select> ("No course" first), keeping the chosen course if it still exists.
+function fillCourseSelect(select, selectedId) {
+  const keep = selectedId !== undefined ? selectedId : select.value;
+  const none = document.createElement("option");
+  none.value = "";
+  none.textContent = "No course";
+  select.replaceChildren(none, ...data.courses.map(course => {
+    const option = document.createElement("option");
+    option.value = course.id;
+    option.textContent = course.name;
+    return option;
+  }));
+  select.value = data.courses.some(course => course.id === keep) ? keep : "";
+}
+function renderCourseSelects() {
+  ["exam-course", "todo-course"].forEach(id => fillCourseSelect(document.getElementById(id)));
+  fillCourseSelect(document.getElementById("pomodoro-course"), data.lastFocusCourseId);
 }
 function renderExams() {
   const list = document.getElementById("exam-list");
   list.replaceChildren();
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  const validExams = exams.filter(exam => exam && typeof exam.id === "string" && typeof exam.name === "string" && parseLocalDate(exam.date))
+  const validExams = data.exams.filter(exam => exam && typeof exam.id === "string" && typeof exam.name === "string" && parseLocalDate(exam.date))
     .sort((a, b) => a.date.localeCompare(b.date));
   if (!validExams.length) {
     const empty = document.createElement("p");
@@ -75,11 +85,11 @@ function renderExams() {
     remove.textContent = "×";
     remove.setAttribute("aria-label", `Remove ${exam.name}`);
     remove.addEventListener("click", () => {
-      exams = exams.filter(item => item.id !== exam.id);
-      saveCollection(examsStorageKey, exams);
-      renderExams();
+      store.update(draft => { draft.exams = draft.exams.filter(item => item.id !== exam.id); });
     });
     copy.append(title, date);
+    const examChip = courseChip(exam.courseId);
+    if (examChip) copy.append(examChip);
     item.append(copy, countdown, remove);
     list.appendChild(item);
   });
@@ -87,7 +97,7 @@ function renderExams() {
 function renderTodos() {
   const list = document.getElementById("todo-list");
   list.replaceChildren();
-  const validTodos = todos.filter(todo => todo && typeof todo.id === "string" && typeof todo.title === "string" && parseLocalDate(todo.deadline))
+  const validTodos = data.todos.filter(todo => todo && typeof todo.id === "string" && typeof todo.title === "string" && parseLocalDate(todo.deadline))
     .sort((a, b) => Number(a.done) - Number(b.done) || a.deadline.localeCompare(b.deadline));
   if (!validTodos.length) {
     const empty = document.createElement("p");
@@ -105,9 +115,10 @@ function renderTodos() {
     checkbox.checked = Boolean(todo.done);
     checkbox.setAttribute("aria-label", `Mark ${todo.title} as ${todo.done ? "incomplete" : "complete"}`);
     checkbox.addEventListener("change", () => {
-      todos = todos.map(entry => entry.id === todo.id ? { ...entry, done: checkbox.checked } : entry);
-      saveCollection(todosStorageKey, todos);
-      renderTodos();
+      store.update(draft => {
+        const entry = draft.todos.find(item => item.id === todo.id);
+        if (entry) entry.done = checkbox.checked;
+      });
     });
     const copy = document.createElement("div");
     copy.className = "todo-copy";
@@ -124,11 +135,11 @@ function renderTodos() {
     remove.textContent = "×";
     remove.setAttribute("aria-label", `Remove task ${todo.title}`);
     remove.addEventListener("click", () => {
-      todos = todos.filter(entry => entry.id !== todo.id);
-      saveCollection(todosStorageKey, todos);
-      renderTodos();
+      store.update(draft => { draft.todos = draft.todos.filter(entry => entry.id !== todo.id); });
     });
     copy.append(title, deadline);
+    const todoChip = courseChip(todo.courseId);
+    if (todoChip) copy.append(todoChip);
     item.append(checkbox, copy, remove);
     list.appendChild(item);
   });
@@ -193,11 +204,19 @@ function playPomodoroChime() {
     });
   });
 }
+function recordFocusSession() {
+  const courseId = document.getElementById("pomodoro-course").value || null;
+  const planned = timerDuration("focus") / 60;
+  store.update((draft, { now }) => {
+    addFocusSession(draft, { courseId, minutes: planned, endedAt: now().toISOString() });
+  });
+}
 function tickPomodoro() {
   timerRemaining = Math.max(0, Math.ceil((timerDeadline - Date.now()) / 1000));
   if (timerRemaining === 0) {
     timerRunning = false;
     stopPomodoroInterval();
+    if (timerMode === "focus") recordFocusSession();
     if (pomodoroChimeToggle.checked) playPomodoroChime();
     timerMode = timerMode === "focus" ? "break" : "focus";
     timerRemaining = timerDuration(timerMode);
@@ -220,8 +239,8 @@ export function init(context) {
   showToast = context.showToast;
   setSaveStatus = context.setSaveStatus;
   savePreference = context.savePreference;
-  exams = loadCollection(examsStorageKey);
-  todos = loadCollection(todosStorageKey);
+  store = context.store;
+  data = store.get();
   pomodoroChimeToggle.checked = context.readPreference(chimeStorageKey) !== "false";
 
   document.getElementById("exam-form").addEventListener("submit", event => {
@@ -229,23 +248,22 @@ export function init(context) {
     const name = document.getElementById("exam-name").value.trim();
     const date = document.getElementById("exam-date").value;
     if (!name || !parseLocalDate(date)) return;
-    exams.push({ id: crypto.randomUUID(), name, date });
-    exams.sort((a, b) => a.date.localeCompare(b.date));
-    saveCollection(examsStorageKey, exams);
+    const courseId = document.getElementById("exam-course").value || null;
+    const saved = store.update((draft, { newId }) => { draft.exams.push({ id: newId("e"), name, date, courseId }); });
     event.currentTarget.reset();
-    renderExams();
-    showToast("Exam countdown added");
+    renderCourseSelects();
+    if (saved) showToast("Exam countdown added");
   });
   document.getElementById("todo-form").addEventListener("submit", event => {
     event.preventDefault();
     const title = document.getElementById("todo-title-input").value.trim();
     const deadline = document.getElementById("todo-deadline-input").value;
     if (!title || !parseLocalDate(deadline)) return;
-    todos.push({ id: crypto.randomUUID(), title, deadline, done: false });
-    saveCollection(todosStorageKey, todos);
+    const courseId = document.getElementById("todo-course").value || null;
+    const saved = store.update((draft, { newId }) => { draft.todos.push({ id: newId("t"), title, deadline, done: false, courseId }); });
     event.currentTarget.reset();
-    renderTodos();
-    showToast("Task added to your list");
+    renderCourseSelects();
+    if (saved) showToast("Task added to your list");
   });
   document.getElementById("pomodoro-toggle").addEventListener("click", () => {
     if (timerRunning) {
@@ -278,16 +296,21 @@ export function init(context) {
   });
 
   window.addEventListener("storage", event => {
-    if (event.key === examsStorageKey) {
-      exams = loadCollection(examsStorageKey);
-      renderExams();
-    } else if (event.key === todosStorageKey) {
-      todos = loadCollection(todosStorageKey);
-      renderTodos();
-    } else if (event.key === chimeStorageKey) {
+    if (event.key === chimeStorageKey) {
       pomodoroChimeToggle.checked = event.newValue !== "false";
     }
   });
+  document.getElementById("pomodoro-course").addEventListener("change", event => {
+    const courseId = event.currentTarget.value || null;
+    store.update(draft => { draft.lastFocusCourseId = courseId; });
+  });
+  store.subscribe(next => {
+    data = next;
+    renderCourseSelects();
+    renderExams();
+    renderTodos();
+  });
+  renderCourseSelects();
   renderExams();
   renderTodos();
   renderPomodoro();

@@ -2,6 +2,8 @@
 import { init as initTimetable } from "./timetable.js";
 import { init as initStudy } from "./study.js";
 import { init as initNotes } from "./notes.js";
+import { createStore } from "./store.js";
+import { markdownToSafeHtml } from "./editor.js";
 
 const themeStorageKey = "weekwise-theme-v1";
 const themes = ["mint", "lemon", "peach", "dusk", "pine"];
@@ -53,7 +55,21 @@ function showPage(page) {
   if (window.location.hash !== nextHash) window.history.replaceState(null, "", nextHash);
 }
 
-const context = { showToast, setSaveStatus, readPreference, savePreference };
+// onOldVersion is a no-op until the old-version banner is wired in a later task.
+const store = createStore({ storage: window.localStorage, markdownToHtml: markdownToSafeHtml, onOldVersion: () => {} });
+store.subscribe((data, meta) => {
+  if (meta.saveFailed) {
+    setSaveStatus("error", "Save failed");
+    showToast("Could not save your changes in this browser.");
+  } else if (meta.source === "other-tab") {
+    setSaveStatus("saved", "Updated in another tab");
+  } else {
+    setSaveStatus("saved", "Auto-saved");
+  }
+});
+window.addEventListener("storage", event => store.handleStorageEvent({ key: event.key, newValue: event.newValue }));
+
+const context = { store, showToast, setSaveStatus, readPreference, savePreference };
 
 const savedTheme = readPreference(themeStorageKey);
 if (themes.includes(savedTheme)) {

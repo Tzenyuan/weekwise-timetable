@@ -296,6 +296,12 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .study-form { display: flex; gap: 10px; flex-wrap: wrap; }
 .study-form input { min-width: 0; flex: 1; height: 44px; padding: 0 11px; font-size: 14px; }
 .study-form input[type="date"] { flex: 0 1 160px; }
+.study-form select, .pomodoro-course select { height: 44px; min-width: 0; flex: 0 1 160px; padding: 0 8px; font: inherit; font-size: 14px; color: var(--ink); background: var(--paper); border: var(--bw-sm) solid var(--line); border-radius: 0; outline: none; }
+.study-form select:focus, .pomodoro-course select:focus { box-shadow: 3px 3px 0 var(--accent); }
+.pomodoro-course { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; }
+.pomodoro-course select { height: 36px; flex: 1; }
+.course-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; }
+.course-chip::before { content: ""; width: 10px; height: 10px; background: var(--chip, var(--ink)); border: var(--bw-sm) solid var(--line); flex: 0 0 auto; }
 .exam-list, .todo-list { display: grid; gap: 10px; margin-top: 16px; }
 .exam-item, .todo-item {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 12px 12px 14px;

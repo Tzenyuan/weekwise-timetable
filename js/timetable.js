@@ -1,7 +1,7 @@
 // Timetable: week grid, class form, semester progress, PDF print and .ics export.
-import { DAYS, PALETTE, localDateString, parseLocalDate, dateOrdinal, minutes, formatTime, validTime, validColor, colorForName } from "./ui.js";
+import { DAYS, PALETTE, localDateString, parseLocalDate, dateOrdinal, minutes, formatTime, validTime, validColor } from "./ui.js";
+import { ensureCourse } from "./store.js";
 
-const storageKey = "weekwise-courses-v1";
 const weekendStorageKey = "weekwise-weekends-v1";
 const semesterStorageKey = "weekwise-semester-v1";
 
@@ -16,6 +16,7 @@ const headings = document.getElementById("day-headings");
 const form = document.getElementById("course-form");
 const error = document.getElementById("form-error");
 const courseName = document.getElementById("course-name");
+const courseOptions = document.getElementById("course-options");
 const courseType = document.getElementById("course-type");
 const courseVenue = document.getElementById("course-venue");
 const courseDay = document.getElementById("course-day");
@@ -26,20 +27,12 @@ const weekendToggle = document.getElementById("weekend-toggle");
 let showToast;
 let setSaveStatus;
 let savePreference;
-let courses = [];
+let store;
+let data = null;
 let editingId = null;
 let weekOffset = 0;
 let selectedCourseColor = PALETTE[0];
 
-function loadCourses() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(storageKey) || "[]");
-    return normalizeCourses(saved);
-  } catch (storageError) {
-    console.error("Could not load saved timetable.", storageError);
-    return [];
-  }
-}
 function loadSemesterSettings() {
   const today = new Date();
   const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7));
@@ -51,36 +44,6 @@ function loadSemesterSettings() {
   } catch (storageError) {
     console.error("Could not load semester settings.", storageError);
     return { start: localDateString(monday), weeks: 16 };
-  }
-}
-function normalizeCourses(saved) {
-  if (!Array.isArray(saved)) return [];
-  const normalized = saved.filter(item =>
-      item && typeof item.id === "string" && typeof item.name === "string" &&
-      typeof item.venue === "string" && Number.isInteger(item.day) &&
-      item.day >= 0 && item.day < DAYS.length && validTime(item.start) && validTime(item.end) &&
-      minutes(item.start) >= 8 * 60 && minutes(item.end) <= 20 * 60 && minutes(item.end) > minutes(item.start)
-    ).map(item => ({
-      ...item,
-      type: item.type === "tutorial" ? "tutorial" : "lecture",
-      format: item.format === "online" ? "online" : "physical",
-      color: validColor(item.color) ? item.color : colorForName(item.name)
-    }));
-  const colorsByName = new Map();
-  return normalized.map(course => {
-    const key = course.name.trim().toLocaleLowerCase();
-    if (!colorsByName.has(key)) colorsByName.set(key, course.color);
-    return { ...course, color: colorsByName.get(key) };
-  });
-}
-function saveCourses() {
-  try {
-    localStorage.setItem(storageKey, JSON.stringify(courses));
-    setSaveStatus("saved", "Auto-saved");
-  } catch (storageError) {
-    console.error("Could not save timetable.", storageError);
-    setSaveStatus("error", "Save failed");
-    showToast("Could not save your timetable in this browser.");
   }
 }
 function saveSemesterSettings() {
@@ -97,12 +60,24 @@ function saveSemesterSettings() {
   renderSemesterProgress();
   renderWeek();
 }
-function colorForCourse(course) {
-  return validColor(course.color) ? course.color : colorForName(course.name);
+// Classes joined with their course's name and colour, in timetable order.
+function classViews() {
+  const byId = new Map(data.courses.map(course => [course.id, course]));
+  return data.classes
+    .filter(klass => byId.has(klass.courseId))
+    .map(klass => ({ ...klass, name: byId.get(klass.courseId).name, color: byId.get(klass.courseId).color }))
+    .sort((a, b) => a.day - b.day || minutes(a.start) - minutes(b.start));
 }
 function selectedColorForName(name, fallback) {
   const normalizedName = name.trim().toLocaleLowerCase();
-  return courses.find(course => course.name.trim().toLocaleLowerCase() === normalizedName)?.color || fallback;
+  return data.courses.find(course => course.name.trim().toLocaleLowerCase() === normalizedName)?.color || fallback;
+}
+function renderCourseOptions() {
+  courseOptions.replaceChildren(...data.courses.map(course => {
+    const option = document.createElement("option");
+    option.value = course.name;
+    return option;
+  }));
 }
 function renderColorPicker() {
   courseColorPicker.replaceChildren();
@@ -164,6 +139,7 @@ function renderSemesterProgress() {
   document.getElementById("semester-progress-label").textContent = label;
 }
 function renderWeek() {
+  const courses = classViews();
   const visibleDayCount = weekendToggle.checked ? DAYS.length : 5;
   const visibleCourses = courses.filter(course => course.day < visibleDayCount);
   const firstDate = weekDate(0);
@@ -200,7 +176,7 @@ function renderWeek() {
       const pixelsPerMinute = 56 / 60;
       const top = (start - 8 * 60) * pixelsPerMinute;
       const height = (end - start) * pixelsPerMinute;
-      const color = colorForCourse(course);
+      const color = course.color;
       const card = document.createElement("button");
       card.type = "button";
       card.className = "course-card" + (height < 58 ? " compact" : "");
@@ -244,7 +220,7 @@ function resetForm() {
   error.style.display = "none";
 }
 function editCourse(id) {
-  const course = courses.find(item => item.id === id);
+  const course = classViews().find(item => item.id === id);
   if (!course) return;
   if (course.day >= 5 && !weekendToggle.checked) {
     weekendToggle.checked = true;
@@ -260,7 +236,7 @@ function editCourse(id) {
   courseStart.value = course.start;
   courseEnd.value = course.end;
   courseFormat.value = course.format || "physical";
-  chooseCourseColor(colorForCourse(course));
+  chooseCourseColor(course.color);
   updateVenueField();
   document.getElementById("form-title").textContent = "Edit course";
   document.getElementById("submit-button").innerHTML = 'Save changes <span class="button-icon">↗</span>';
@@ -327,7 +303,7 @@ function exportCalendar() {
     "X-WR-CALDESC:Weekly class timetable exported from Weekwise"
   ];
   let omittedCourses = 0;
-  courses.forEach(course => {
+  classViews().forEach(course => {
     const startDate = nextCourseDate(course.day, course.start);
     if (exportEndDate && dateOrdinal(startDate) > dateOrdinal(exportEndDate)) {
       omittedCourses++;
@@ -366,7 +342,8 @@ export function init(context) {
   showToast = context.showToast;
   setSaveStatus = context.setSaveStatus;
   savePreference = context.savePreference;
-  courses = loadCourses();
+  store = context.store;
+  data = store.get();
   weekendToggle.checked = context.readPreference(weekendStorageKey) === "true";
   const semesterSettings = loadSemesterSettings();
   semesterStartInput.value = semesterSettings.start;
@@ -378,7 +355,7 @@ export function init(context) {
     const type = courseType.value === "tutorial" ? "tutorial" : "lecture";
     const venue = courseVenue.value.trim();
     const format = courseFormat.value === "online" ? "online" : "physical";
-    const color = editingId ? selectedCourseColor : selectedColorForName(name, selectedCourseColor);
+    const color = selectedCourseColor;
     const day = Number(courseDay.value);
     const start = courseStart.value;
     const end = courseEnd.value;
@@ -402,7 +379,7 @@ export function init(context) {
       error.style.display = "block";
       return;
     }
-    const overlapping = courses.some(course => course.id !== editingId && course.day === day &&
+    const overlapping = data.classes.some(course => course.id !== editingId && course.day === day &&
       minutes(start) < minutes(course.end) && minutes(end) > minutes(course.start));
     if (overlapping) {
       error.textContent = "This class overlaps another course on that day.";
@@ -410,20 +387,23 @@ export function init(context) {
       return;
     }
     const wasEditing = Boolean(editingId);
-    if (editingId) {
-      const updatedName = name.toLocaleLowerCase();
-      courses = courses.map(course => {
-        if (course.id === editingId) return { ...course, name, type, venue, format, day, start, end, color };
-        return course.name.trim().toLocaleLowerCase() === updatedName ? { ...course, color } : course;
-      });
-    } else {
-      courses.push({ id: crypto.randomUUID(), name, type, venue, format, day, start, end, color: selectedColorForName(name, color) });
+    let nameRejected = false;
+    const saved = store.update((draft, { newId, now }) => {
+      const courseId = ensureCourse(draft, name, color, { id: newId("c"), now: now() });
+      if (!courseId) { nameRejected = true; return; }
+      draft.courses.find(course => course.id === courseId).color = color;
+      const fields = { courseId, type, venue, format, day, start, end };
+      const existing = wasEditing ? draft.classes.find(klass => klass.id === editingId) : null;
+      if (existing) Object.assign(existing, fields);
+      else draft.classes.push({ id: newId("k"), ...fields });
+    });
+    if (nameRejected) {
+      error.textContent = "Course names must be 1 to 120 characters.";
+      error.style.display = "block";
+      return;
     }
-    courses.sort((a, b) => a.day - b.day || minutes(a.start) - minutes(b.start));
-    saveCourses();
-    renderWeek();
     resetForm();
-    showToast(wasEditing ? "Course updated" : "Course added to your week");
+    if (saved) showToast(wasEditing ? "Class updated" : "Class added to your week");
   });
   courseName.addEventListener("input", () => {
     const matchingColor = selectedColorForName(courseName.value, "");
@@ -440,22 +420,18 @@ export function init(context) {
   document.getElementById("next-week").addEventListener("click", () => { weekOffset++; renderWeek(); });
   document.getElementById("today-button").addEventListener("click", () => { weekOffset = 0; renderWeek(); });
   document.getElementById("clear-button").addEventListener("click", () => {
-    if (!courses.length) { showToast("Your timetable is already clear"); return; }
-    if (!window.confirm("Remove all courses from your timetable?")) return;
-    courses = [];
-    saveCourses();
-    renderWeek();
+    if (!data.classes.length) { showToast("Your timetable is already clear"); return; }
+    if (!window.confirm("Remove all classes from your timetable? Your courses, exams, to-dos and notes stay.")) return;
+    const saved = store.update(draft => { draft.classes = []; });
     resetForm();
-    showToast("All courses removed");
+    if (saved) showToast("All classes removed");
   });
   document.getElementById("delete-course-button").addEventListener("click", () => {
-    const course = courses.find(item => item.id === editingId);
-    if (!course || !window.confirm(`Remove "${course.name}" from your timetable?`)) return;
-    courses = courses.filter(item => item.id !== course.id);
-    saveCourses();
-    renderWeek();
+    const klass = classViews().find(item => item.id === editingId);
+    if (!klass || !window.confirm(`Remove this ${klass.type} of "${klass.name}" from your timetable?`)) return;
+    const saved = store.update(draft => { draft.classes = draft.classes.filter(item => item.id !== klass.id); });
     resetForm();
-    showToast("Course removed");
+    if (saved) showToast("Class removed");
   });
   document.getElementById("export-button").addEventListener("click", () => {
     const previousTitle = document.title;
@@ -466,12 +442,7 @@ export function init(context) {
   document.getElementById("calendar-export-button").addEventListener("click", exportCalendar);
 
   window.addEventListener("storage", event => {
-    if (event.key === storageKey) {
-      try { courses = normalizeCourses(JSON.parse(event.newValue || "[]")); }
-      catch (storageError) { console.error("Could not read timetable updated in another tab.", storageError); }
-      renderWeek();
-      setSaveStatus("saved", "Updated in another tab");
-    } else if (event.key === semesterStorageKey) {
+    if (event.key === semesterStorageKey) {
       const settings = loadSemesterSettings();
       semesterStartInput.value = settings.start;
       semesterWeeksInput.value = String(settings.weeks);
@@ -482,9 +453,16 @@ export function init(context) {
       renderWeek();
     }
   });
+  store.subscribe(next => {
+    data = next;
+    renderCourseOptions();
+    if (editingId && !data.classes.some(klass => klass.id === editingId)) resetForm();
+    renderWeek();
+  });
   updateWeekendOptions();
   updateVenueField();
   renderColorPicker();
+  renderCourseOptions();
   renderWeek();
   renderSemesterProgress();
   setInterval(renderSemesterProgress, 3600000);
