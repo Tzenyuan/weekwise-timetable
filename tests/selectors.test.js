@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { weekBounds, focusMinutes, nextClass, nextClassLabel, comingUp, deleteCourseMessage, noteText, groupNotes, searchNotes, pickOpenNoteId } from "../js/selectors.js";
+import { weekBounds, focusMinutes, nextClass, nextClassLabel, comingUp, deleteCourseMessage, noteText, groupNotes, searchNotes, pickOpenNoteId, inSemester, todayClasses, currentOrNextClass, todayLists, examsSoon, focusToday, deadlineLabel, plannedDaysLabel } from "../js/selectors.js";
 
 test("weekBounds: Sunday belongs to the week starting the previous Monday", () => {
   const { start, end } = weekBounds(new Date(2026, 11, 20, 23, 59));
@@ -165,4 +165,104 @@ test("pickOpenNoteId: skips deleted notes and returns null when nothing fits", (
   assert.equal(pickOpenNoteId({ requestedId: "gone", loadedId: "a", storedOpenId: "b", notes }), "b");
   assert.equal(pickOpenNoteId({ requestedId: null, loadedId: "a", storedOpenId: "x", notes }), null);
   assert.equal(pickOpenNoteId({ requestedId: null, loadedId: null, storedOpenId: null, notes: [] }), null);
+});
+
+// ---- Today selectors ----
+const C = (id, day, start, end) => ({ id, courseId: "A", type: "Lecture", format: "physical", venue: "", day, start, end });
+const dayData = {
+  courses: [{ id: "A", name: "Maths", color: "#ff0000" }],
+  classes: [C("c1", 2, "09:00", "10:30"), C("c2", 2, "13:00", "14:30"), C("c3", 2, "15:00", "15:45"), C("c4", 3, "10:00", "11:00")],
+};
+const wed = (h, m) => new Date(2026, 11, 16, h, m);
+
+test("inSemester: null is always inside; start inclusive, end exclusive", () => {
+  assert.equal(inSemester("2026-12-16", null), true);
+  const sem = { start: "2027-01-04", weeks: 12 };
+  assert.equal(inSemester("2027-01-03", sem), false);
+  assert.equal(inSemester("2027-01-04", sem), true);
+  assert.equal(inSemester("2027-03-28", sem), true);
+  assert.equal(inSemester("2027-03-29", sem), false);
+});
+
+test("todayClasses: states and order; outside semester is empty; missing course is null", () => {
+  const list = todayClasses(dayData, wed(13, 10), null);
+  assert.deepEqual(list.map((x) => x.cls.id), ["c1", "c2", "c3"]);
+  assert.deepEqual(list.map((x) => x.state), ["done", "now", "later"]);
+  assert.equal(list[0].course.id, "A");
+  assert.deepEqual(todayClasses(dayData, wed(13, 10), { start: "2027-01-04", weeks: 12 }), []);
+  const orphan = { ...dayData, courses: [] };
+  assert.equal(todayClasses(orphan, wed(13, 10), null)[0].course, null);
+});
+
+test("currentOrNextClass: next, now, done, none", () => {
+  const n = currentOrNextClass(dayData, wed(12, 35), null);
+  assert.equal(n.kind, "next");
+  assert.equal(n.minutesUntil, 25);
+  assert.equal(n.cls.id, "c2");
+  const now = currentOrNextClass(dayData, wed(13, 10), null);
+  assert.equal(now.kind, "now");
+  assert.equal(now.minutesLeft, 80);
+  assert.deepEqual(currentOrNextClass(dayData, wed(16, 0), null), { kind: "done" });
+  assert.deepEqual(currentOrNextClass(dayData, new Date(2026, 11, 18, 10, 0), null), { kind: "none" });
+});
+
+const T = (id, o) => ({ id, title: id, deadline: "", done: false, courseId: "A", workDays: [], doneOn: null, ...o });
+
+test("todayLists: planned, carried, dueSoon, priority and exclusions", () => {
+  const data = { todos: [
+    T("planned", { workDays: ["2026-12-16"], deadline: "2026-12-16" }),
+    T("carried", { workDays: ["2026-12-15"] }),
+    T("future", { workDays: ["2026-12-15", "2026-12-18"] }),
+    T("futureDue", { workDays: ["2026-12-15", "2026-12-18"], deadline: "2026-12-17" }),
+    T("soon", { deadline: "2026-12-18" }),
+    T("late", { deadline: "2026-12-10" }),
+    T("far", { deadline: "2026-12-19" }),
+    T("finished", { done: true, workDays: ["2026-12-16"] }),
+    T("orphan", { courseId: null, workDays: ["2026-12-16"] }),
+    T("badDate", { deadline: "nope" }),
+  ] };
+  const l = todayLists(data, "2026-12-16");
+  assert.deepEqual(l.planned.map((t) => t.id), ["planned", "orphan"]);
+  assert.deepEqual(l.carried.map((c) => [c.todo.id, c.from]), [["carried", "2026-12-15"]]);
+  assert.deepEqual(l.dueSoon.map((t) => t.id), ["late", "futureDue", "soon"]);
+});
+
+test("examsSoon: day 0 and 14 included, 15 and past excluded", () => {
+  const data = { exams: [
+    { id: "e15", name: "x", date: "2012-12-31", courseId: "A" },
+    { id: "e0", name: "x", date: "2026-12-16", courseId: "A" },
+    { id: "e14", name: "x", date: "2026-12-30", courseId: "A" },
+    { id: "e15b", name: "x", date: "2026-12-31", courseId: "A" },
+    { id: "past", name: "x", date: "2026-12-15", courseId: "A" },
+  ] };
+  const r = examsSoon(data, "2026-12-16");
+  assert.deepEqual(r.map((x) => [x.exam.id, x.daysAway]), [["e0", 0], ["e14", 14]]);
+});
+
+test("focusToday counts today's local date only", () => {
+  const data = { focusSessions: [
+    { id: "a", courseId: "A", minutes: 20, endedAt: new Date(2026, 11, 16, 0, 5).toISOString() },
+    { id: "b", courseId: "A", minutes: 30, endedAt: new Date(2026, 11, 15, 23, 55).toISOString() },
+  ] };
+  assert.equal(focusToday(data, wed(12, 0)), 20);
+});
+
+test("deadlineLabel", () => {
+  const t = "2026-12-16";
+  assert.equal(deadlineLabel("", t), "");
+  assert.equal(deadlineLabel("bad", t), "");
+  assert.equal(deadlineLabel("2026-12-16", t), "due today");
+  assert.equal(deadlineLabel("2026-12-17", t), "due tomorrow");
+  assert.equal(deadlineLabel("2026-12-18", t), "due Fri");
+  assert.equal(deadlineLabel("2026-12-22", t), "due Tue");
+  assert.equal(deadlineLabel("2027-01-03", t), "due 3 Jan");
+  assert.equal(deadlineLabel("2026-12-15", t), "1 day late");
+  assert.equal(deadlineLabel("2026-12-13", t), "3 days late");
+});
+
+test("plannedDaysLabel", () => {
+  const t = "2026-12-16";
+  assert.equal(plannedDaysLabel({ workDays: ["2026-12-15", "2026-12-17", "2026-12-18"] }, t), "planned Thu, Fri");
+  assert.equal(plannedDaysLabel({ workDays: ["2026-12-15"] }, t), "");
+  assert.equal(plannedDaysLabel({ workDays: ["2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"] }, t), "planned Wed, Thu, Fri +2");
 });

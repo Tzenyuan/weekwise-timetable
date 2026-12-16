@@ -114,3 +114,128 @@ export function pickOpenNoteId({ requestedId, loadedId, storedOpenId, notes }) {
   const ids = new Set((notes ?? []).map((n) => n.id));
   return [requestedId, loadedId, storedOpenId].find((id) => id && ids.has(id)) ?? null;
 }
+
+// ---- Today ----
+const SHORT_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+const pad = (n) => String(n).padStart(2, "0");
+const dateKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+// Whole calendar days from `from` to `to` (both YYYY-MM-DD, valid); DST-safe.
+function dayDiff(from, to) {
+  const a = parseLocalDate(from), b = parseLocalDate(to);
+  return Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / 86400000);
+}
+
+// "YYYY-MM-DD" plus `n` days.
+function addDays(date, n) {
+  const d = parseLocalDate(date);
+  return dateKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n));
+}
+
+// True when the date lies in [start, start + weeks*7 days), or when there is no semester.
+export function inSemester(date, semester) {
+  if (!semester) return true;
+  if (!parseLocalDate(semester.start) || !Number.isInteger(semester.weeks)) return true;
+  return date >= semester.start && date < addDays(semester.start, semester.weeks * 7);
+}
+
+// Today's classes by start time, each with its course (or null) and state.
+export function todayClasses(data, now, semester) {
+  if (!inSemester(dateKey(now), semester)) return [];
+  const todayIndex = (now.getDay() + 6) % 7;
+  const nowMins = now.getHours() * 60 + now.getMinutes();
+  const courses = new Map((data.courses ?? []).map((c) => [c.id, c]));
+  return (data.classes ?? [])
+    .filter((cls) => cls.day === todayIndex && validTime(cls.start) && validTime(cls.end))
+    .sort((a, b) => minutes(a.start) - minutes(b.start))
+    .map((cls) => ({
+      cls,
+      course: courses.get(cls.courseId) ?? null,
+      state: nowMins >= minutes(cls.end) ? "done" : nowMins >= minutes(cls.start) ? "now" : "later",
+    }));
+}
+
+// The class in progress, else the next one today, else "done" (had classes) or "none".
+export function currentOrNextClass(data, now, semester) {
+  const list = todayClasses(data, now, semester);
+  if (list.length === 0) return { kind: "none" };
+  const nowMins = now.getHours() * 60 + now.getMinutes();
+  const current = list.find((x) => x.state === "now");
+  const exact = nowMins + now.getSeconds() / 60 + now.getMilliseconds() / 60000;
+  if (current) return { kind: "now", cls: current.cls, course: current.course, minutesLeft: Math.ceil(minutes(current.cls.end) - exact) };
+  const next = list.find((x) => x.state === "later");
+  if (next) return { kind: "next", cls: next.cls, course: next.course, minutesUntil: Math.ceil(minutes(next.cls.start) - exact) };
+  return { kind: "done" };
+}
+
+const byDeadlineThenTitle = (a, b) => {
+  const da = parseLocalDate(a.deadline) ? a.deadline : "\uffff";
+  const db = parseLocalDate(b.deadline) ? b.deadline : "\uffff";
+  return da.localeCompare(db) || String(a.title ?? "").localeCompare(String(b.title ?? ""));
+};
+
+// Unfinished to-dos for today: planned > carried over > due soon, each in at most one list.
+export function todayLists(data, today) {
+  const planned = [], carried = [], dueSoon = [];
+  const limit = addDays(today, 2);
+  for (const todo of data.todos ?? []) {
+    if (todo.done) continue;
+    const days = Array.isArray(todo.workDays) ? todo.workDays : [];
+    if (days.includes(today)) { planned.push(todo); continue; }
+    const past = days.filter((d) => d < today);
+    if (past.length > 0 && !days.some((d) => d >= today)) {
+      carried.push({ todo, from: past.reduce((a, b) => (b > a ? b : a)) });
+      continue;
+    }
+    if (parseLocalDate(todo.deadline) && todo.deadline <= limit) dueSoon.push(todo);
+  }
+  planned.sort(byDeadlineThenTitle);
+  carried.sort((a, b) => byDeadlineThenTitle(a.todo, b.todo));
+  dueSoon.sort(byDeadlineThenTitle);
+  return { planned, carried, dueSoon };
+}
+
+// Exams from today up to `days` days ahead, nearest first.
+export function examsSoon(data, today, days = 14) {
+  const out = [];
+  for (const exam of data.exams ?? []) {
+    if (!parseLocalDate(exam.date)) continue;
+    const daysAway = dayDiff(today, exam.date);
+    if (daysAway >= 0 && daysAway <= days) out.push({ exam, daysAway });
+  }
+  return out.sort((a, b) => a.daysAway - b.daysAway || String(a.exam.name ?? "").localeCompare(String(b.exam.name ?? "")));
+}
+
+// Minutes of focus sessions that ended on `now`'s local date.
+export function focusToday(data, now) {
+  const key = dateKey(now);
+  let total = 0;
+  for (const s of data.focusSessions ?? []) {
+    const t = new Date(s.endedAt);
+    if (Number.isNaN(t.getTime()) || dateKey(t) !== key) continue;
+    total += s.minutes;
+  }
+  return total;
+}
+
+// "due today", "due Fri", "due 3 Jan", "2 days late", or "" without a valid deadline.
+export function deadlineLabel(deadline, today) {
+  const d = parseLocalDate(deadline);
+  if (!d) return "";
+  const diff = dayDiff(today, deadline);
+  if (diff < 0) return diff === -1 ? "1 day late" : `${-diff} days late`;
+  if (diff === 0) return "due today";
+  if (diff === 1) return "due tomorrow";
+  if (diff <= 6) return `due ${SHORT_DAYS[(d.getDay() + 6) % 7]}`;
+  return `due ${d.getDate()} ${SHORT_MONTHS[d.getMonth()]}`;
+}
+
+// "planned Tue, Thu" from work days today or later; at most 3 names, then "+N".
+export function plannedDaysLabel(todo, today) {
+  const days = (todo.workDays ?? []).filter((d) => parseLocalDate(d) && d >= today);
+  if (days.length === 0) return "";
+  const names = days.slice(0, 3).map((d) => SHORT_DAYS[(parseLocalDate(d).getDay() + 6) % 7]);
+  return `planned ${names.join(", ")}${days.length > 3 ? ` +${days.length - 3}` : ""}`;
+}
