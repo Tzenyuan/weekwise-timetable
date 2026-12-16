@@ -1,6 +1,6 @@
 // Math inside the note editor (DOM). Math is rendered by KaTeX into non-editable islands
 // and stored as LaTeX source only: <span data-math> inline, <div data-math-display> on its own line.
-import { findInlineMath } from "./mathtext.js";
+import { findInlineMath, insertTemplate, MATH_SYMBOLS, GREEK_SYMBOLS } from "./mathtext.js";
 
 const KATEX_OPTIONS = { throwOnError: true, trust: false, strict: "ignore", maxSize: 20, maxExpand: 200 };
 let notifyChange = () => {};
@@ -46,6 +46,9 @@ export function hydrateMath(root) {
   root.querySelectorAll("span[data-math]:not(.math-inline)").forEach(span => {
     span.replaceWith(createInlineMath(span.dataset.math));
   });
+  root.querySelectorAll("div[data-math-display]:not(.math-block)").forEach(div => {
+    div.replaceWith(createMathBlock(div.dataset.mathDisplay));
+  });
 }
 
 // Turns rendered islands in a copy of the editor back into the stored LaTeX form.
@@ -55,6 +58,15 @@ export function serializeMath(clone) {
     span.setAttribute("data-math", island.dataset.math);
     span.textContent = island.dataset.math;
     island.replaceWith(span);
+  });
+  clone.querySelectorAll(".math-block").forEach(block => {
+    // The live LaTeX is kept in data-math-display (a cloned textarea loses its typed value).
+    const latex = (block.dataset.mathDisplay || "").trim();
+    if (!latex) { block.remove(); return; }
+    const div = document.createElement("div");
+    div.setAttribute("data-math-display", latex);
+    div.textContent = latex;
+    block.replaceWith(div);
   });
 }
 
@@ -167,6 +179,7 @@ function openInlineEditor(island) {
 
 export function attachMathEditing(root, { onChange }) {
   notifyChange = onChange;
+  attachMathBlockEditing(root);
   root.addEventListener("input", event => {
     if (event.isComposing || event.inputType !== "insertText" || !event.data?.endsWith("$")) return;
     convertTypedInlineMath(root);
@@ -200,4 +213,248 @@ export function attachMathEditing(root, { onChange }) {
   document.addEventListener("scroll", event => {
     if (editor && !editor.panel.contains(event.target)) closeInlineEditor(true);
   }, true);
+}
+
+// ---- Display math: a box with a LaTeX input, a live preview and symbol buttons ----
+
+function createEmptyParagraph() {
+  const paragraph = document.createElement("p");
+  paragraph.appendChild(document.createElement("br"));
+  return paragraph;
+}
+
+function placeCaretIn(root, element, atEnd = false) {
+  root.focus();
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  range.collapse(!atEnd);
+  const selection = window.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+
+function symbolButton(symbol) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "math-symbol";
+  button.textContent = symbol.label;
+  button.title = symbol.title;
+  button.setAttribute("aria-label", symbol.title);
+  button.dataset.template = symbol.template;
+  return button;
+}
+
+function createMathBlock(latex) {
+  const block = document.createElement("div");
+  block.className = "math-block";
+  block.contentEditable = "false";
+  block.dataset.mathDisplay = latex;
+  const preview = document.createElement("div");
+  preview.className = "math-block-preview";
+  preview.tabIndex = 0;
+  preview.setAttribute("role", "button");
+  preview.setAttribute("aria-label", "Equation. Press Enter to edit.");
+  const panel = document.createElement("div");
+  panel.className = "math-block-editor";
+  const input = document.createElement("textarea");
+  input.className = "math-block-input";
+  input.rows = 2;
+  input.spellcheck = false;
+  input.value = latex;
+  input.placeholder = "Type LaTeX, e.g. \\frac{a}{b}";
+  input.setAttribute("aria-label", "Equation in LaTeX");
+  const symbols = document.createElement("div");
+  symbols.className = "math-symbols";
+  symbols.setAttribute("role", "toolbar");
+  symbols.setAttribute("aria-label", "Math symbols");
+  MATH_SYMBOLS.forEach(symbol => symbols.appendChild(symbolButton(symbol)));
+  const greekToggle = document.createElement("button");
+  greekToggle.type = "button";
+  greekToggle.className = "math-symbol math-greek-toggle";
+  greekToggle.textContent = "αβ";
+  greekToggle.title = "Greek letters";
+  greekToggle.setAttribute("aria-label", "Greek letters");
+  greekToggle.setAttribute("aria-expanded", "false");
+  symbols.appendChild(greekToggle);
+  const greek = document.createElement("div");
+  greek.className = "math-symbols math-greek";
+  greek.hidden = true;
+  greek.setAttribute("role", "toolbar");
+  greek.setAttribute("aria-label", "Greek letters");
+  GREEK_SYMBOLS.forEach(symbol => greek.appendChild(symbolButton(symbol)));
+  const foot = document.createElement("div");
+  foot.className = "math-block-foot";
+  const hint = document.createElement("span");
+  hint.textContent = "Tab: next box · Enter: done · Shift+Enter: new line";
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "math-block-remove";
+  remove.textContent = "Remove";
+  remove.setAttribute("aria-label", "Remove math block");
+  foot.append(hint, remove);
+  panel.append(input, symbols, greek, foot);
+  block.append(preview, panel);
+  renderBlockPreview(block);
+  return block;
+}
+
+function renderBlockPreview(block) {
+  const preview = block.querySelector(".math-block-preview");
+  const latex = block.querySelector(".math-block-input").value.trim();
+  block.dataset.mathDisplay = latex;
+  if (!latex) {
+    preview.classList.remove("math-error", "math-pending");
+    preview.removeAttribute("title");
+    preview.textContent = "Empty equation";
+    preview.classList.add("math-block-empty");
+    return;
+  }
+  preview.classList.remove("math-block-empty");
+  renderMath(preview, latex, true);
+  if (preview.classList.contains("math-error")) {
+    const message = document.createElement("span");
+    message.className = "math-error-message";
+    message.textContent = preview.title;
+    preview.appendChild(message);
+  }
+}
+
+function openBlock(block, caretAtEnd = true) {
+  block.classList.add("is-editing");
+  const input = block.querySelector(".math-block-input");
+  input.focus();
+  const end = caretAtEnd ? input.value.length : 0;
+  input.setSelectionRange(end, end);
+}
+
+function leaveBlock(root, block, where) {
+  // where: "after" puts the caret on the line after; "preview" keeps focus on the equation.
+  block.classList.remove("is-editing");
+  if (!block.dataset.mathDisplay) {
+    removeBlock(root, block);
+    return;
+  }
+  if (where === "preview") { block.querySelector(".math-block-preview").focus(); return; }
+  let next = block.nextElementSibling;
+  if (!next || next.matches(".code-block, .math-block")) {
+    next = createEmptyParagraph();
+    block.after(next);
+  }
+  placeCaretIn(root, next);
+}
+
+function removeBlock(root, block) {
+  const paragraph = createEmptyParagraph();
+  const neighbour = block.nextElementSibling;
+  if (neighbour && !neighbour.textContent.trim() && !neighbour.matches(".code-block, .math-block")) block.remove();
+  else block.replaceWith(paragraph);
+  placeCaretIn(root, neighbour?.isConnected ? neighbour : paragraph);
+  notifyChange();
+}
+
+export function insertMathBlock(root) {
+  const selection = window.getSelection();
+  const anchor = selection.rangeCount && root.contains(selection.anchorNode) ? selection.anchorNode : null;
+  const anchorElement = anchor?.nodeType === Node.ELEMENT_NODE ? anchor : anchor?.parentElement;
+  if (anchorElement?.closest(".code-block, .math-block")) return;
+  const selectedText = anchor ? selection.toString().trim() : "";
+  let topLevel = anchor === root ? root.childNodes[selection.anchorOffset - 1] || null : anchor;
+  while (topLevel && topLevel.parentNode !== root) topLevel = topLevel.parentNode;
+  if (selectedText) selection.deleteFromDocument();
+  const block = createMathBlock(selectedText);
+  const emptyLine = topLevel?.nodeType === Node.ELEMENT_NODE && !topLevel.textContent.trim() && !topLevel.matches(".code-block, .math-block");
+  if (emptyLine) topLevel.replaceWith(block);
+  else if (topLevel) topLevel.after(block);
+  else root.append(block);
+  if (!block.nextElementSibling) block.after(createEmptyParagraph());
+  openBlock(block);
+  notifyChange();
+}
+
+function attachMathBlockEditing(root) {
+  root.addEventListener("input", event => {
+    const block = event.target.closest?.(".math-block");
+    if (!block || !event.target.matches(".math-block-input")) return;
+    renderBlockPreview(block);
+  });
+  root.addEventListener("mousedown", event => {
+    // Keep the caret in the LaTeX box while a symbol button is clicked.
+    if (event.target.closest?.(".math-symbol")) event.preventDefault();
+  });
+  root.addEventListener("click", event => {
+    const block = event.target.closest?.(".math-block");
+    if (!block || !root.contains(block)) return;
+    const symbol = event.target.closest(".math-symbol");
+    if (event.target.closest(".math-block-remove")) { removeBlock(root, block); return; }
+    if (symbol?.classList.contains("math-greek-toggle")) {
+      const greek = block.querySelector(".math-greek");
+      greek.hidden = !greek.hidden;
+      symbol.setAttribute("aria-expanded", String(!greek.hidden));
+      block.querySelector(".math-block-input").focus();
+      return;
+    }
+    if (symbol) {
+      const input = block.querySelector(".math-block-input");
+      const { text, caret } = insertTemplate(input.value, input.selectionStart, input.selectionEnd, symbol.dataset.template);
+      input.value = text;
+      input.focus();
+      input.setSelectionRange(caret, caret);
+      renderBlockPreview(block);
+      notifyChange();
+      return;
+    }
+    if (event.target.closest(".math-block-preview")) openBlock(block);
+  });
+  root.addEventListener("keydown", event => {
+    const block = event.target.closest?.(".math-block");
+    if (block) {
+      if (event.target.matches(".math-block-preview") && (event.key === "Enter" || event.key === " ")) {
+        event.preventDefault();
+        openBlock(block);
+      } else if (event.target.matches(".math-block-input") && !event.isComposing) {
+        const input = event.target;
+        const atEnd = input.selectionStart === input.value.length && input.selectionEnd === input.value.length;
+        if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); leaveBlock(root, block, "after"); notifyChange(); }
+        else if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); leaveBlock(root, block, "preview"); notifyChange(); }
+        else if (event.key === "ArrowDown" && atEnd) { event.preventDefault(); leaveBlock(root, block, "after"); notifyChange(); }
+        else if (event.key === "Backspace" && !input.value) { event.preventDefault(); removeBlock(root, block); }
+        else if (event.key === "Tab" && !event.shiftKey) {
+          // Tab jumps to the next empty {} slot, e.g. from a fraction's top to its bottom.
+          const slot = input.value.indexOf("{}", input.selectionEnd);
+          if (slot >= 0) { event.preventDefault(); input.setSelectionRange(slot + 1, slot + 1); }
+        }
+      }
+      return;
+    }
+    if (event.key !== "Backspace" && event.key !== "Delete") return;
+    // Backspacing into an equation opens it instead of letting the browser delete it whole.
+    const selection = window.getSelection();
+    if (!selection.rangeCount || !selection.isCollapsed) return;
+    const range = selection.getRangeAt(0);
+    let line = range.startContainer;
+    while (line && line.parentNode !== root) line = line.parentNode;
+    if (!line || line.nodeType !== Node.ELEMENT_NODE) return;
+    const probe = document.createRange();
+    probe.selectNodeContents(line);
+    probe.setEnd(range.startContainer, range.startOffset);
+    const beforeCaret = probe.toString().length;
+    const neighbour = event.key === "Backspace" ? line.previousElementSibling : line.nextElementSibling;
+    const atEdge = event.key === "Backspace" ? beforeCaret === 0 : beforeCaret >= line.textContent.length;
+    if (atEdge && neighbour?.classList.contains("math-block")) {
+      event.preventDefault();
+      if (event.key === "Backspace" && !line.textContent.trim()) line.remove();
+      openBlock(neighbour, event.key === "Backspace");
+      notifyChange();
+    }
+  });
+  root.addEventListener("focusout", event => {
+    const block = event.target.closest?.(".math-block");
+    if (!block) return;
+    setTimeout(() => {
+      if (block.isConnected && !block.contains(document.activeElement) && block.classList.contains("is-editing")) {
+        block.classList.remove("is-editing");
+        if (!block.dataset.mathDisplay) { block.remove(); notifyChange(); }
+      }
+    });
+  });
 }

@@ -29,6 +29,7 @@ Weekwise is a lightweight weekly timetable and study planner that runs directly 
 - Use the Study Hub for exam countdowns, a Pomodoro timer with a "Studying:" course picker, and deadline-based tasks.
 - Format notes with bold, italic, underline, and lists. Notes autosave and can be downloaded as `.txt` or `.md`.
 - Add Notion-style code blocks to notes for Python, Java, JavaScript, TypeScript, C, C++, C#, HTML, CSS, SQL, or plain text. Code is coloured as you type, keeps its indentation, and has a copy button. It is never run. Markdown downloads keep each block's language.
+- Write math in notes: type `$x^2 + y^2 = r^2$` in a line and it turns into a rendered equation (click it to edit), or press **∑ Math** for an equation box with a live preview and buttons for fractions, powers, roots, sums, integrals, limits, common signs and Greek letters. Math is drawn by a bundled copy of KaTeX, so it works offline, and Markdown downloads keep it as `$…$` and `$$…$$`.
 - Hear an optional, more prominent Pomodoro ringtone; preview it before starting a session.
 - Choose from five neo-brutalist themes: three light (Mint, Lemon, and Shu, a Japanese stationery theme in indigo and vermilion) and two ink-wash dark themes (Sumi, warm graphite, and Yoru, night blue).
 - Get a notice if another tab is still running an older version of Weekwise.

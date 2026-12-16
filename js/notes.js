@@ -3,7 +3,7 @@
 // only sanitised note HTML goes into the editor.
 import { sanitizeNoteHtml, htmlToMarkdown } from "./editor.js";
 import { hydrateCodeBlocks, serializeEditorHtml, attachCodeBlockEditing, insertCodeBlock, selectionIsInCode } from "./codeblocks.js";
-import { hydrateMath, attachMathEditing } from "./mathblocks.js";
+import { hydrateMath, attachMathEditing, insertMathBlock } from "./mathblocks.js";
 import { groupNotes, searchNotes, pickOpenNoteId } from "./selectors.js";
 import { editedLabel } from "./ui.js";
 
@@ -294,6 +294,10 @@ export function init(context) {
   $("note-code-button").addEventListener("click", () => {
     if (!noteContentInput.contains(window.getSelection().anchorNode)) noteContentInput.focus();
     insertCodeBlock(noteContentInput);
+  });
+  $("note-math-button").addEventListener("click", () => {
+    if (!noteContentInput.contains(window.getSelection().anchorNode)) noteContentInput.focus();
+    insertMathBlock(noteContentInput);
   });
 
   courseSelect.addEventListener("change", () => {
