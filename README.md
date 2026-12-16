@@ -12,45 +12,90 @@ Weekwise is a lightweight weekly timetable and study planner that runs directly 
 
 ## Features
 
-- Create and edit recurring classes with a course name, day, start and end time, venue, and in-person or online format.
+- Create and edit recurring classes with a course, day, start and end time, venue, and in-person or online format.
 - Label each class as a lecture or tutorial.
 - View a weekly timetable, with an option to include Saturday and Sunday.
 - Schedule classes to the minute on an aligned hourly grid with quarter-hour guides.
-- Choose from 18 distinct course colors in a grid palette. Classes with the same course name share a color.
-- Automatically save timetable, semester, exam, to-do, and theme settings in the browser.
+- Choose from 18 distinct course colors in a grid palette. A course has one color, shared by all of its classes.
+- Keep a **Courses** tab with every course (name, optional code, instructor and credits), its next class and its open to-dos. Matching course names, ignoring case and spacing, always reach the same course.
+- Open a **course page** that gathers the course's classes, upcoming exams and unfinished to-dos, notes, and focus time this week, with an optional weekly focus goal in hours.
+- Write **many notes**, each with a title, an optional course tag, search across titles and text (including code blocks), and notes grouped by course. Delete asks first.
+- Link exams, to-dos, classes, notes and Pomodoro focus time to courses. Deleting a course keeps its exams, to-dos, notes and focus history, which become unassigned; its classes are deleted.
+- Automatically save courses, classes, exams, to-dos, notes, focus time and theme settings in the browser. Data from the earlier single-note version is converted automatically on first load.
 - Set a semester start date and length to see semester progress.
 - Export the timetable as a printable PDF or a recurring iCalendar (`.ics`) file. Calendar export can optionally stop on a selected end date.
-- Use the Study Hub for exam countdowns, a Pomodoro timer, and deadline-based tasks.
-- Write and format notes directly with bold, italic, underline, and lists. Notes autosave in the browser and can be downloaded as `.txt` or `.md`.
+- Use the Study Hub for exam countdowns, a Pomodoro timer with a "Studying:" course picker, and deadline-based tasks.
+- Format notes with bold, italic, underline, and lists. Notes autosave and can be downloaded as `.txt` or `.md`.
 - Add Notion-style code blocks to notes for Python, Java, JavaScript, TypeScript, C, C++, C#, HTML, CSS, SQL, or plain text. Code is coloured as you type, keeps its indentation, and has a copy button. It is never run. Markdown downloads keep each block's language.
 - Hear an optional, more prominent Pomodoro ringtone; preview it before starting a session.
 - Choose from five neo-brutalist themes: three light (Mint, Lemon, Peach) and two soft dark (Dusk, Pine).
+- Get a notice if another tab is still running an older version of Weekwise.
 
 ## Architecture
 
-Weekwise is a static app with no account system, build step, or third-party JavaScript dependencies. Their data stays in the user's browser.
+Weekwise is a static app with no account system, build step, or third-party JavaScript dependencies. Its data stays in the user's browser. The code is split into native ES modules loaded with `<script type="module" src="js/main.js">`.
 
 - `index.html` contains the page structure and form controls.
 - `styles.css` provides the neo-brutalist design, responsive layouts, themes, and print styles.
-- `app.js` handles timetable, Study Hub, notes, browser storage, and file exports.
 
-Timetable and study data use browser `localStorage`.
+| Module | Responsibility |
+|---|---|
+| `js/main.js` | Entry point: creates the store, hash routing (`#timetable`, `#courses`, `#courses/<id>`, `#study-hub`, `#notes`), theme picker, old-version notice |
+| `js/ui.js` | Shared DOM-free helpers: dates, time formatting, colour palette, ids |
+| `js/highlight.js` | Language table and `highlightCode` (pure) |
+| `js/store.js` | Data shape, validation, conversion from version 1, data operations, `createStore` |
+| `js/selectors.js` | Pure read helpers: week bounds, focus totals, next class, coming up, note grouping and search |
+| `js/editor.js` | HTML sanitiser, Markdown conversion, rich-text toolbar |
+| `js/codeblocks.js` | Code block editing |
+| `js/timetable.js` | Week grid, class form with course field, PDF and `.ics` export |
+| `js/study.js` | Exams, to-dos, Pomodoro with the "Studying:" picker and focus recording |
+| `js/courses.js` | Courses tab, course form, course page |
+| `js/notes.js` | Notes list, search, open note, course tag, downloads, delete |
+
+### Saved data
+
+All course data lives in one `localStorage` key, `weekwise-data-v2`, owned only by `js/store.js`. Every change goes through the store, which validates it, saves it, and tells the screens to redraw. Its shape:
+
+```json
+{
+  "version": 2,
+  "courses": [{ "id": "", "name": "", "color": "", "code": "", "instructor": "", "credits": 4, "focusGoalHours": 5, "createdAt": "" }],
+  "classes": [{ "id": "", "courseId": "", "type": "lecture", "format": "physical", "venue": "", "day": 0, "start": "10:00", "end": "11:30" }],
+  "exams": [{ "id": "", "name": "", "date": "2027-01-12", "courseId": null }],
+  "todos": [{ "id": "", "title": "", "deadline": "2026-12-18", "done": false, "courseId": null }],
+  "notes": [{ "id": "", "title": "", "content": "<p></p>", "courseId": null, "createdAt": "", "updatedAt": "" }],
+  "focusSessions": [{ "id": "", "courseId": null, "minutes": 25, "endedAt": "" }],
+  "openNoteId": null,
+  "lastFocusCourseId": null
+}
+```
+
+Settings keep their own small keys: `weekwise-theme-v1`, `weekwise-weekends-v1`, `weekwise-semester-v1`, and `weekwise-pomodoro-chime-v1`. The version 1 keys (`weekwise-courses-v1`, `weekwise-exams-v1`, `weekwise-todos-v1`, `weekwise-notes-v1`) are read once to convert existing data and are never written or deleted afterwards.
 
 ## Run locally
 
-Serve the repository directory with any static HTTP server and open it in a current browser; this gives browser storage a consistent origin. GitHub Pages hosts the deployed version at [tzenyuan.github.io/weekwise-timetable](https://tzenyuan.github.io/weekwise-timetable/).
+Serve the repository directory with any static HTTP server and open it in a current browser; this gives browser storage a consistent origin. For example, `python -m http.server 5173` and then open `http://localhost:5173`. GitHub Pages hosts the deployed version at [tzenyuan.github.io/weekwise-timetable](https://tzenyuan.github.io/weekwise-timetable/).
+
+Run the unit tests (store, conversion, selectors, highlighter and helpers) with Node's built-in test runner; there are no dependencies to install:
+
+```
+npm test
+```
 
 ## Testing guide
 
-There is no build step or automated test runner. Check the app in a current desktop browser:
+Unit tests cover the logic. Check the screens in a current desktop browser, and again at about 375px width, in all five themes:
 
-1. Open the app in a current desktop browser, add classes on different weekdays, and confirm the weekly view, editing, weekend toggle, and automatic save work after a reload.
-2. Change a course color and verify that another class with the same course name uses that color. Try each theme and check the layout at a narrow window width.
-3. Set the semester start date and number of weeks, then verify the percentage complete. Add an exam and a to-do with a deadline; check the countdown, completion checkbox, Pomodoro controls, and optional session-end chime.
-4. Export a PDF and open the `.ics` file in a text editor. For calendar-export edge cases, use a long course name and venue containing commas and semicolons, include non-English text, and choose an end date near the end of the semester. Check that text is preserved, special characters are escaped, long lines are folded, recurring events stop at the chosen date, and classes after it are excluded. The export end date is optional.
-5. In Notes, type normally, select text, apply bold/italic/underline and lists, then reload to check autosave and download both file formats. Confirm the Markdown download preserves formatting.
-6. In Notes, insert a code block, pick a language, and type code with indentation. Check the colouring, that Tab indents, that Enter keeps indentation, that Ctrl+Enter leaves the block, and that the block survives a reload and appears as a fenced block in the Markdown download.
-7. Import the `.ics` file into a calendar app to verify its display and recurrence. This final import depends on the calendar application and is not performed automatically by Weekwise.
+1. Open the app, add classes on different weekdays, and confirm the weekly view, editing, weekend toggle, and automatic save work after a reload. Typing a new course name in the class form creates a course; typing an existing name in any case or spacing uses that course.
+2. Change a course color and verify that every class of that course uses it. Try each theme and check the layout at a narrow window width.
+3. Set the semester start date and number of weeks, then verify the percentage complete. Add an exam and a to-do with a deadline and a course; check the countdown, completion checkbox, course chip, Pomodoro controls, and optional session-end chime.
+4. In Courses, add a course, open its page, and check the four boxes: classes (click one to edit it, use Add class), coming up (add an exam or to-do), notes (New note opens it in Notes), and focus this week. Set a weekly goal with Edit course and complete a focus session with the course chosen under "Studying:"; the total and goal bar should update. Delete the course and confirm its exams, to-dos and notes remain as "No course" and the Pomodoro picker returns to "No course".
+5. Name a course or note `<img src=x onerror=alert(1)>` and confirm it shows as literal text everywhere.
+6. In Notes, create several notes, search for text inside a code block, change a note's course, and download both file formats. Confirm the Markdown download preserves formatting. Delete a note and confirm it asks first.
+7. In a note, insert a code block, pick a language, and type code with indentation. Check the colouring, that Tab indents, that Enter keeps indentation, that Ctrl+Enter leaves the block, and that the block survives a reload and appears as a fenced block in the Markdown download.
+8. Export a PDF and open the `.ics` file in a text editor. For calendar-export edge cases, use a long course name and venue containing commas and semicolons, include non-English text, and choose an end date near the end of the semester. Check that text is preserved, special characters are escaped, long lines are folded, recurring events stop at the chosen date, and classes after it are excluded.
+9. Open Weekwise in two tabs and confirm a change in one appears in the other. To check the old-version notice, open the browser console in one tab and run `localStorage.setItem("weekwise-exams-v1", "[]")` while another tab is open (the storage event only reaches other tabs): the notice appears in the other tab, and Dismiss hides it until the next such change. This overwrites version 1 exams, so only try it with throwaway data.
+10. Import the `.ics` file into a calendar app to verify its display and recurrence. This final import depends on the calendar application and is not performed automatically by Weekwise.
 
 ## Known limitations
 
@@ -59,6 +104,7 @@ There is no build step or automated test runner. Check the app in a current desk
 - Calendar import and display can vary between calendar applications. The `.ics` export is a recurring schedule, not a connection that syncs future edits.
 - Underlined text in `.md` exports uses the widely supported inline HTML `<u>` tag because standard Markdown has no underline syntax.
 - Weekwise does not have accounts, cloud backup, notifications, or collaboration.
+- Old-version tabs: a tab opened before the update (or a cached copy) keeps running the old code and saving to the version 1 keys, which the new version no longer reads. The new version shows a notice when it detects such a change, but does not merge it. Rolling back to the old version brings back the version 1 data as it was at conversion time, plus any edits made in old tabs; anything created only in the new version (courses, multiple notes, focus time) is not visible to the old version.
 
 ## License
 

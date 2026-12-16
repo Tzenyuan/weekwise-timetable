@@ -1,4 +1,4 @@
-// Syntax highlighting for code blocks (pure: no DOM). Moved unchanged from app.js.
+// Syntax highlighting for code blocks (pure: no DOM). Moved unchanged from the original single-file app.
 import { escapeHtml } from "./ui.js";
 
 const codeRe = {

@@ -78,8 +78,14 @@ function navigate(hash) {
   route();
 }
 
-// onOldVersion is a no-op until the old-version banner is wired in a later task.
-const store = createStore({ storage: window.localStorage, markdownToHtml: markdownToSafeHtml, onOldVersion: () => {} });
+// A tab running the previous version wrote to a version 1 key: show a persistent notice until dismissed.
+const oldVersionBanner = document.getElementById("old-version-banner");
+document.getElementById("old-version-dismiss").addEventListener("click", () => { oldVersionBanner.hidden = true; });
+const store = createStore({
+  storage: window.localStorage,
+  markdownToHtml: markdownToSafeHtml,
+  onOldVersion: () => { oldVersionBanner.hidden = false; }
+});
 store.subscribe((data, meta) => {
   if (meta.saveFailed) {
     setSaveStatus("error", "Save failed");
