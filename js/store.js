@@ -1,0 +1,268 @@
+// Single owner of saved data. Pure logic: no DOM, no global localStorage.
+// Operations mutate `data` in place (call them inside store.update). Ids and
+// timestamps default to newId(...) / new Date(); pass `{ id, now }` as the last
+// argument to override (tests, or createStore's own newId/now via the mutator's
+// second argument).
+import { newId as defaultNewId, minutes, validTime, validColor, colorForName } from "./ui.js";
+
+export const DATA_KEY = "weekwise-data-v2";
+export const V1_KEYS = {
+  classes: "weekwise-courses-v1",
+  exams: "weekwise-exams-v1",
+  todos: "weekwise-todos-v1",
+  notes: "weekwise-notes-v1",
+};
+
+const NAME_MAX = 120;
+const DAY_START = minutes("08:00");
+const DAY_END = minutes("20:00");
+
+export function emptyData() {
+  return {
+    version: 2,
+    courses: [],
+    classes: [],
+    exams: [],
+    todos: [],
+    notes: [],
+    focusSessions: [],
+    openNoteId: null,
+    lastFocusCourseId: null,
+  };
+}
+
+const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const str = (v, fallback = "") => (typeof v === "string" ? v : fallback);
+const nonEmptyStr = (v) => typeof v === "string" && v.length > 0;
+const nameKey = (name) => name.trim().toLocaleLowerCase();
+
+function optionalNumber(value, valid) {
+  if (value === null || value === undefined || value === "") return null;
+  if (typeof value !== "number" && typeof value !== "string") return null;
+  const n = Number(value);
+  return Number.isFinite(n) && valid(n) ? n : null;
+}
+const cleanCredits = (v) => optionalNumber(v, (n) => n >= 0 && n <= 30);
+const cleanGoal = (v) => optionalNumber(v, (n) => n > 0 && n <= 168);
+
+function validateName(name) {
+  const trimmed = typeof name === "string" ? name.trim() : "";
+  if (!trimmed) return { error: "name-required" };
+  if (trimmed.length > NAME_MAX) return { error: "name-too-long" };
+  return { name: trimmed };
+}
+
+function listOf(raw, key) {
+  return isObject(raw) && Array.isArray(raw[key]) ? raw[key].filter(isObject) : [];
+}
+
+export function normalizeData(raw) {
+  const data = emptyData();
+  if (!isObject(raw)) return data;
+
+  const courseIds = new Set();
+  const names = new Set();
+  for (const c of listOf(raw, "courses")) {
+    const checked = validateName(c.name);
+    if (!nonEmptyStr(c.id) || courseIds.has(c.id) || checked.error || names.has(nameKey(checked.name))) continue;
+    courseIds.add(c.id);
+    names.add(nameKey(checked.name));
+    data.courses.push({
+      id: c.id,
+      name: checked.name,
+      color: validColor(c.color) ? c.color : colorForName(checked.name),
+      code: str(c.code).trim(),
+      instructor: str(c.instructor).trim(),
+      credits: cleanCredits(c.credits),
+      focusGoalHours: cleanGoal(c.focusGoalHours),
+      createdAt: str(c.createdAt),
+    });
+  }
+  const ref = (id) => (typeof id === "string" && courseIds.has(id) ? id : null);
+
+  const classIds = new Set();
+  for (const k of listOf(raw, "classes")) {
+    if (!nonEmptyStr(k.id) || classIds.has(k.id) || !courseIds.has(k.courseId)) continue;
+    if (!Number.isInteger(k.day) || k.day < 0 || k.day > 6) continue;
+    if (!validTime(k.start) || !validTime(k.end)) continue;
+    const start = minutes(k.start);
+    const end = minutes(k.end);
+    if (start < DAY_START || end > DAY_END || end <= start) continue;
+    classIds.add(k.id);
+    data.classes.push({
+      id: k.id,
+      courseId: k.courseId,
+      type: str(k.type, "lecture"),
+      format: str(k.format, "physical"),
+      venue: str(k.venue),
+      day: k.day,
+      start: k.start,
+      end: k.end,
+    });
+  }
+
+  const seen = new Set();
+  const fresh = (kind, id) => nonEmptyStr(id) && !seen.has(kind + id) && Boolean(seen.add(kind + id));
+
+  for (const e of listOf(raw, "exams")) {
+    if (!fresh("e", e.id) || typeof e.name !== "string" || !e.name.trim()) continue;
+    data.exams.push({ id: e.id, name: e.name, date: str(e.date), courseId: ref(e.courseId) });
+  }
+  for (const t of listOf(raw, "todos")) {
+    if (!fresh("t", t.id) || typeof t.title !== "string" || !t.title.trim()) continue;
+    data.todos.push({ id: t.id, title: t.title, deadline: str(t.deadline), done: t.done === true, courseId: ref(t.courseId) });
+  }
+  for (const n of listOf(raw, "notes")) {
+    if (!fresh("n", n.id)) continue;
+    data.notes.push({
+      id: n.id,
+      title: str(n.title, "Untitled note"),
+      content: str(n.content),
+      courseId: ref(n.courseId),
+      createdAt: str(n.createdAt),
+      updatedAt: str(n.updatedAt),
+    });
+  }
+  for (const f of listOf(raw, "focusSessions")) {
+    if (!fresh("f", f.id) || typeof f.minutes !== "number" || !Number.isFinite(f.minutes) || f.minutes <= 0) continue;
+    data.focusSessions.push({ id: f.id, courseId: ref(f.courseId), minutes: f.minutes, endedAt: str(f.endedAt) });
+  }
+
+  data.openNoteId = data.notes.some((n) => n.id === raw.openNoteId) ? raw.openNoteId : null;
+  data.lastFocusCourseId = ref(raw.lastFocusCourseId);
+  return data;
+}
+
+function courseFields(fields, name) {
+  const f = isObject(fields) ? fields : {};
+  return {
+    name,
+    color: validColor(f.color) ? f.color : colorForName(name),
+    code: str(f.code).trim(),
+    instructor: str(f.instructor).trim(),
+    credits: cleanCredits(f.credits),
+    focusGoalHours: cleanGoal(f.focusGoalHours),
+  };
+}
+
+function nameTaken(data, name, exceptId) {
+  const key = nameKey(name);
+  return data.courses.some((c) => c.id !== exceptId && nameKey(c.name) === key);
+}
+
+export function addCourse(data, fields, opts = {}) {
+  const checked = validateName(fields?.name);
+  if (checked.error) return { ok: false, error: checked.error };
+  if (nameTaken(data, checked.name)) return { ok: false, error: "name-taken" };
+  const course = {
+    id: opts.id ?? defaultNewId("c"),
+    ...courseFields(fields, checked.name),
+    createdAt: (opts.now ?? new Date()).toISOString(),
+  };
+  data.courses.push(course);
+  return { ok: true, course };
+}
+
+export function updateCourse(data, id, fields) {
+  const course = data.courses.find((c) => c.id === id);
+  if (!course) return { ok: false, error: "not-found" };
+  const checked = validateName(fields?.name);
+  if (checked.error) return { ok: false, error: checked.error };
+  if (nameTaken(data, checked.name, id)) return { ok: false, error: "name-taken" };
+  Object.assign(course, courseFields(fields, checked.name));
+  return { ok: true, course };
+}
+
+export function ensureCourse(data, name, color, opts = {}) {
+  const key = nameKey(String(name ?? ""));
+  const existing = data.courses.find((c) => nameKey(c.name) === key);
+  if (existing) return existing.id;
+  const result = addCourse(data, { name, color }, opts);
+  return result.ok ? result.course.id : null;
+}
+
+export function deleteCourse(data, id) {
+  const before = data.classes.length;
+  data.classes = data.classes.filter((k) => k.courseId !== id);
+  data.courses = data.courses.filter((c) => c.id !== id);
+  for (const list of [data.exams, data.todos, data.notes, data.focusSessions]) {
+    for (const item of list) if (item.courseId === id) item.courseId = null;
+  }
+  if (data.lastFocusCourseId === id) data.lastFocusCourseId = null;
+  return { removedClasses: before - data.classes.length };
+}
+
+export function addFocusSession(data, { courseId, minutes: mins, endedAt }, opts = {}) {
+  data.focusSessions.push({ id: opts.id ?? defaultNewId("f"), courseId: courseId ?? null, minutes: mins, endedAt });
+}
+
+export function createStore({
+  storage,
+  now = () => new Date(),
+  newId = defaultNewId,
+  markdownToHtml, // used by the v1 migration (Task 4)
+  onOldVersion = () => {},
+} = {}) {
+  const listeners = new Set();
+
+  function load() {
+    let raw = null;
+    try {
+      raw = storage.getItem(DATA_KEY);
+    } catch {
+      return emptyData();
+    }
+    if (raw === null || raw === undefined) {
+      // Task 4 plugs v1 migration in here: DATA_KEY is absent, so convert the
+      // V1_KEYS data (using markdownToHtml) instead of starting empty.
+      return emptyData();
+    }
+    try {
+      return normalizeData(JSON.parse(raw));
+    } catch {
+      return emptyData();
+    }
+  }
+
+  let state = load();
+
+  function notify(meta) {
+    for (const listener of [...listeners]) listener(structuredClone(state), meta);
+  }
+
+  return {
+    get: () => structuredClone(state),
+
+    update(mutator) {
+      const draft = structuredClone(state);
+      mutator(draft, { newId, now });
+      state = normalizeData(draft);
+      let saved = true;
+      try {
+        storage.setItem(DATA_KEY, JSON.stringify(state));
+      } catch {
+        saved = false;
+      }
+      notify(saved ? { source: "local" } : { source: "local", saveFailed: true });
+      return saved;
+    },
+
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+
+    handleStorageEvent({ key, newValue } = {}) {
+      if (key === DATA_KEY) {
+        try {
+          state = newValue == null ? emptyData() : normalizeData(JSON.parse(newValue));
+        } catch {
+          state = emptyData();
+        }
+        notify({ source: "other-tab" });
+      } else if (Object.values(V1_KEYS).includes(key)) {
+        onOldVersion();
+      }
+    },
+  };
+}
