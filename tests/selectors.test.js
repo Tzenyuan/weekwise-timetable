@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { weekBounds, focusMinutes, nextClass, nextClassLabel, comingUp, deleteCourseMessage, noteText, groupNotes, searchNotes, pickOpenNoteId, inSemester, todayClasses, currentOrNextClass, todayLists, examsSoon, focusToday, deadlineLabel, plannedDaysLabel, boardStartWeek, boardWeek } from "../js/selectors.js";
+import { weekBounds, focusMinutes, nextClass, nextClassLabel, comingUp, deleteCourseMessage, noteText, groupNotes, searchNotes, pickOpenNoteId, inSemester, todayClasses, currentOrNextClass, todayLists, examsSoon, focusToday, deadlineLabel, plannedDaysLabel, boardStartWeek, boardWeek, addDays, boardDayLabel, boardHeading, planTargets } from "../js/selectors.js";
 
 test("weekBounds: Sunday belongs to the week starting the previous Monday", () => {
   const { start, end } = weekBounds(new Date(2026, 11, 20, 23, 59));
@@ -341,4 +341,34 @@ test("boardWeek: classes only inside the semester; missing course gives null", (
   assert.deepEqual(wed.classes.map((x) => [x.cls.id, x.course?.id ?? null]), [["2", "c"], ["1", null]]);
   const out = boardWeek(data, "2026-12-14", opts({ semester: { start: "2027-01-04", weeks: 10 } }));
   assert.equal(out.days[2].classes.length, 0);
+});
+
+test("addDays crosses month and year", () => {
+  assert.equal(addDays("2026-12-28", 7), "2027-01-04");
+  assert.equal(addDays("2027-01-04", -7), "2026-12-28");
+});
+
+test("boardDayLabel", () => {
+  assert.equal(boardDayLabel("2026-12-17"), "Thu 17");
+  assert.equal(boardDayLabel("2027-01-03"), "Sun 3");
+});
+
+test("boardHeading: week name relative to today's week, and the shown range", () => {
+  const t = "2026-12-16";
+  assert.equal(boardHeading(["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18"], t), "This week · 14–18 Dec");
+  assert.equal(boardHeading(["2026-12-21", "2026-12-25"], t), "Next week · 21–25 Dec");
+  assert.equal(boardHeading(["2026-12-07", "2026-12-11"], t), "Last week · 7–11 Dec");
+  assert.equal(boardHeading(["2026-12-28", "2027-01-03"], t), "Week · 28 Dec – 3 Jan");
+  // Saturday with weekends hidden: the board opens on next week
+  assert.equal(boardHeading(["2026-12-21", "2026-12-25"], "2026-12-19"), "Next week · 21–25 Dec");
+  assert.equal(boardHeading(["2026-12-28", "2027-01-01"], "2026-12-30"), "This week · 28 Dec – 1 Jan");
+});
+
+test("planTargets: today or later, not after a future deadline, not already planned", () => {
+  const dates = ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18"];
+  const t = "2026-12-16";
+  assert.deepEqual(planTargets(todo({ title: "a" }), dates, t), ["2026-12-16", "2026-12-17", "2026-12-18"]);
+  assert.deepEqual(planTargets(todo({ title: "a", deadline: "2026-12-17", workDays: ["2026-12-16"] }), dates, t), ["2026-12-17"]);
+  assert.deepEqual(planTargets(todo({ title: "a", deadline: "2026-12-10" }), dates, t), ["2026-12-16", "2026-12-17", "2026-12-18"]);
+  assert.deepEqual(planTargets(todo({ title: "a", done: true }), dates, t), []);
 });

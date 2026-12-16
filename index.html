@@ -59,7 +59,29 @@
             <section class="today-box" id="today-exams"></section>
             <section class="today-box" id="today-focus"></section>
           </div>
-          <div id="today-board"></div>
+          <section class="board" id="today-board" aria-labelledby="board-title">
+            <div class="board-head">
+              <h2 class="board-title" id="board-title" tabindex="-1">This week</h2>
+              <div class="board-nav">
+                <button class="nav-button" id="board-prev" type="button" data-focus-key="board-prev" aria-label="Previous week">‹</button>
+                <button class="today-button" id="board-this" type="button" data-focus-key="board-this">This week</button>
+                <button class="nav-button" id="board-next" type="button" data-focus-key="board-next" aria-label="Next week">›</button>
+              </div>
+            </div>
+            <div class="board-grid">
+              <section class="board-tray" id="board-tray" data-drop="tray" aria-label="To plan">
+                <div class="board-tray-head" id="board-tray-head"></div>
+                <div class="board-tray-list" id="board-tray-list"></div>
+                <form class="board-add" id="board-add" novalidate>
+                  <input id="board-add-title" type="text" maxlength="100" required placeholder="New to-do" aria-label="To-do title" autocomplete="off" data-focus-key="board-add-title">
+                  <input id="board-add-date" type="date" aria-label="Deadline (optional)" data-focus-key="board-add-date">
+                  <select id="board-add-course" aria-label="Course (optional)" data-focus-key="board-add-course"></select>
+                  <button class="button button-primary board-add-button" type="submit" data-focus-key="board-add-submit">+ Add to-do</button>
+                </form>
+              </section>
+              <div class="board-days" id="board-days"></div>
+            </div>
+          </section>
         </section>
 
         <div class="app-page" id="planner-page" role="tabpanel" aria-labelledby="planner-tab" hidden>

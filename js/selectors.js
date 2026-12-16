@@ -1,5 +1,6 @@
 // Pure read helpers over store data. No DOM, no storage.
 import { DAYS, minutes, validTime, parseLocalDate, localDateString } from "./ui.js";
+import { canPlanOn } from "./store.js";
 
 // Monday 00:00 local to the next Monday 00:00 (end exclusive).
 export function weekBounds(now) {
@@ -126,7 +127,7 @@ function dayDiff(from, to) {
 }
 
 // "YYYY-MM-DD" plus `n` days.
-function addDays(date, n) {
+export function addDays(date, n) {
   const d = parseLocalDate(date);
   return localDateString(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n));
 }
@@ -284,4 +285,29 @@ export function boardWeek(data, weekStart, { weekends, today, semester }) {
   }
   tray.sort((a, b) => byDeadlineThenTitle(a.todo, b.todo));
   return { days, tray };
+}
+
+// "Thu 17" for a YYYY-MM-DD date.
+export function boardDayLabel(date) {
+  const d = parseLocalDate(date);
+  return `${SHORT_DAYS[(d.getDay() + 6) % 7]} ${d.getDate()}`;
+}
+
+// "This week · 14–18 Dec" from the shown dates (first is the Monday); "Next week", "Last week",
+// else "Week", counted from the week holding `today`. Spans months as "28 Dec – 3 Jan".
+export function boardHeading(dates, today) {
+  const first = parseLocalDate(dates[0]), last = parseLocalDate(dates[dates.length - 1]);
+  const offset = Math.round(dayDiff(boardStartWeek(today, true), dates[0]) / 7);
+  const name = offset === 0 ? "This week" : offset === 1 ? "Next week" : offset === -1 ? "Last week" : "Week";
+  const range = first.getMonth() === last.getMonth() && first.getFullYear() === last.getFullYear()
+    ? `${first.getDate()}–${last.getDate()} ${SHORT_MONTHS[last.getMonth()]}`
+    : `${first.getDate()} ${SHORT_MONTHS[first.getMonth()]} – ${last.getDate()} ${SHORT_MONTHS[last.getMonth()]}`;
+  return `${name} · ${range}`;
+}
+
+// The dates among `dates` where an unfinished to-do can get a new work day.
+export function planTargets(todo, dates, today) {
+  if (!todo || todo.done) return [];
+  const planned = Array.isArray(todo.workDays) ? todo.workDays : [];
+  return dates.filter((date) => canPlanOn(todo, date, today) && !planned.includes(date));
 }

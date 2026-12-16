@@ -3,6 +3,7 @@
 import { localDateString, parseLocalDate, formatTime } from "./ui.js";
 import { setTodoDone } from "./store.js";
 import { todayClasses, currentOrNextClass, todayLists, examsSoon, focusToday, deadlineLabel } from "./selectors.js";
+import { initBoard, renderBoard, takeFocusRequest } from "./board.js";
 
 const SEMESTER_KEY = "weekwise-semester-v1";
 const SHORT_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -184,7 +185,7 @@ function renderFocus(data, now) {
   box.append(el("p", "today-focus-total", hours ? `${hours}h ${mins}m` : `${mins}m`));
 }
 
-const SECTIONS = ["today-next", "today-classes", "today-lists", "today-exams", "today-focus"];
+const SECTIONS = ["today-next", "today-classes", "today-lists", "today-exams", "today-focus", "today-board"];
 const keysIn = box => [...box.querySelectorAll("[data-focus-key]")].map(node => node.dataset.focusKey);
 const nodeFor = (box, key) => [...box.querySelectorAll("[data-focus-key]")].find(node => node.dataset.focusKey === key);
 
@@ -196,6 +197,10 @@ function render() {
   const key = box && active.dataset.focusKey;
   const before = box ? keysIn(box) : [];
   draw();
+  // A board action names where focus goes next (e.g. the card it just placed).
+  const requested = takeFocusRequest();
+  const asked = requested && nodeFor($("today-board"), requested);
+  if (asked) { if (asked !== document.activeElement) asked.focus({ preventScroll: true }); return; }
   if (!box || !key) return;
   const fresh = $(box.id);
   let target = nodeFor(fresh, key);
@@ -204,7 +209,7 @@ function render() {
     const at = before.indexOf(key);
     const order = [...before.slice(at + 1), ...before.slice(0, at).reverse()];
     for (const other of order) { target = nodeFor(fresh, other); if (target) break; }
-    target = target || fresh.querySelector(".today-box-title");
+    target = target || fresh.querySelector(".today-box-title, .board-title");
   }
   if (target && target !== document.activeElement) target.focus({ preventScroll: true });
 }
@@ -221,6 +226,7 @@ function draw() {
   const examCount = renderExams(data, today);
   renderFocus(data, now);
   $("today-empty").hidden = Boolean(classCount || todoCount || examCount);
+  renderBoard(data, { today, semester });
 }
 
 const pageShown = () => !$("today-page").hidden;
@@ -239,6 +245,7 @@ export function init(context) {
   showToast = context.showToast;
   readPreference = context.readPreference;
   navigate = context.navigate;
+  initBoard({ store, showToast, readPreference, navigate, requestRender: render, todayKey });
   store.subscribe(render);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) stopTimer();
