@@ -1,5 +1,14 @@
 // Note content: sanitiser, Markdown in, Markdown out (DOM).
 import { codeLanguages, codeLanguageAliases } from "./highlight.js";
+import { splitMathMarkdown, isDisplayMathFence, displayMathOneLine } from "./mathtext.js";
+
+// Math is stored as LaTeX source only: <span data-math> inline, <div data-math-display> on its own line.
+function mathElement(latex, display) {
+  const element = document.createElement(display ? "div" : "span");
+  element.setAttribute(display ? "data-math-display" : "data-math", latex);
+  element.textContent = latex;
+  return element;
+}
 
 export function sanitizeNoteHtml(html) {
   const template = document.createElement("template");
@@ -9,6 +18,14 @@ export function sanitizeNoteHtml(html) {
     if (node.nodeType === Node.TEXT_NODE) return document.createTextNode(node.textContent);
     if (node.nodeType !== Node.ELEMENT_NODE) return document.createDocumentFragment();
     if (["SCRIPT", "STYLE", "IFRAME", "OBJECT", "SVG", "MATH"].includes(node.tagName)) return document.createDocumentFragment();
+    if (node.tagName === "SPAN" && node.hasAttribute("data-math")) {
+      const latex = node.getAttribute("data-math").trim();
+      return latex ? mathElement(latex, false) : document.createDocumentFragment();
+    }
+    if (node.tagName === "DIV" && node.hasAttribute("data-math-display")) {
+      const latex = node.getAttribute("data-math-display").trim();
+      return latex ? mathElement(latex, true) : document.createDocumentFragment();
+    }
     const children = [...node.childNodes].map(clean);
     if (!allowed.has(node.tagName)) {
       const fragment = document.createDocumentFragment();
@@ -35,6 +52,25 @@ export function sanitizeNoteHtml(html) {
 }
 
 function appendInlineMarkdown(parent, text) {
+  // Inline code wins over math; math wins over emphasis (LaTeX is full of _ and *).
+  const codePattern = /`[^`]+`/g;
+  let cursor = 0;
+  let match;
+  const appendOutsideCode = segment => splitMathMarkdown(segment).forEach(part => {
+    if (part.type === "math") parent.appendChild(mathElement(part.value, false));
+    else appendFormattedMarkdown(parent, part.value);
+  });
+  while ((match = codePattern.exec(text))) {
+    appendOutsideCode(text.slice(cursor, match.index));
+    const code = document.createElement("code");
+    code.textContent = match[0].slice(1, -1);
+    parent.appendChild(code);
+    cursor = codePattern.lastIndex;
+  }
+  appendOutsideCode(text.slice(cursor));
+}
+
+function appendFormattedMarkdown(parent, text) {
   const pattern = /\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)|\*\*(.+?)\*\*|__(.+?)__|\*(.+?)\*|_(.+?)_|`([^`]+)`/g;
   let cursor = 0;
   let match;
@@ -61,6 +97,7 @@ export function markdownToSafeHtml(markdown) {
   let list = null;
   let codeLines = null;
   let codeLanguageId = "plaintext";
+  let mathLines = null;
   const flushParagraph = () => {
     if (!paragraph.length) return;
     const element = document.createElement("p");
@@ -88,6 +125,19 @@ export function markdownToSafeHtml(markdown) {
       return;
     }
     if (codeLines) { codeLines.push(line); return; }
+    if (mathLines) {
+      if (isDisplayMathFence(line)) {
+        const latex = mathLines.join("\n").trim();
+        if (latex) container.appendChild(mathElement(latex, true));
+        mathLines = null;
+      } else {
+        mathLines.push(line);
+      }
+      return;
+    }
+    if (isDisplayMathFence(line)) { flushParagraph(); stopList(); mathLines = []; return; }
+    const oneLineMath = displayMathOneLine(line);
+    if (oneLineMath) { flushParagraph(); stopList(); container.appendChild(mathElement(oneLineMath, true)); return; }
     const heading = line.match(/^(#{1,3})\s+(.+)$/);
     const unordered = line.match(/^\s*[-*+]\s+(.+)$/);
     const ordered = line.match(/^\s*\d+\.\s+(.+)$/);
@@ -117,6 +167,12 @@ export function markdownToSafeHtml(markdown) {
     }
   });
   flushParagraph();
+  if (mathLines) {
+    // An unclosed $$ keeps what was written, as text.
+    const element = document.createElement("p");
+    element.textContent = ["$$", ...mathLines].join(" ").trim();
+    container.appendChild(element);
+  }
   if (codeLines) {
     const pre = document.createElement("pre");
     pre.dataset.language = codeLanguageId;
@@ -129,6 +185,7 @@ export function markdownToSafeHtml(markdown) {
 function markdownInlineFromNode(node) {
   if (node.nodeType === Node.TEXT_NODE) return node.textContent;
   if (node.nodeType !== Node.ELEMENT_NODE) return "";
+  if (node.hasAttribute("data-math")) return `$${node.getAttribute("data-math")}$`;
   const content = [...node.childNodes].map(markdownInlineFromNode).join("");
   switch (node.tagName) {
     case "B":
@@ -150,6 +207,7 @@ export function htmlToMarkdown(html) {
   return [...container.childNodes].map(node => {
     if (node.nodeType === Node.TEXT_NODE) return node.textContent.trim();
     if (node.nodeType !== Node.ELEMENT_NODE) return "";
+    if (node.hasAttribute("data-math-display")) return `$$\n${node.getAttribute("data-math-display")}\n$$`;
     const content = [...node.childNodes].map(markdownInlineFromNode).join("").trim();
     switch (node.tagName) {
       case "H1": return `# ${content}`;
