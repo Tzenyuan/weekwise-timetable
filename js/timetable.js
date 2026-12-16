@@ -198,7 +198,7 @@ function renderWeek() {
   if (visibleCourses.length === 0) {
     const empty = document.createElement("div");
     empty.className = "empty-state";
-    empty.innerHTML = `<div><span>✳</span>${courses.length && !weekendToggle.checked ? "Your weekday schedule is clear.<br>Weekend classes are hidden." : "Your week is wide open.<br>Add a course to get started."}</div>`;
+    empty.innerHTML = `<div><span>✳</span>${courses.length && !weekendToggle.checked ? "Your weekday schedule is clear.<br>Weekend classes are hidden." : "Your week is wide open.<br>Add a class to get started."}</div>`;
     calendarBody.appendChild(empty);
   } else {
     const empty = calendarBody.querySelector(".empty-state");
@@ -215,7 +215,7 @@ function resetForm() {
   courseEnd.value = "10:00";
   chooseCourseColor(PALETTE[0]);
   updateVenueField();
-  document.getElementById("form-title").textContent = "Add a course";
+  document.getElementById("form-title").textContent = "Add a class";
   document.getElementById("submit-button").innerHTML = 'Add to timetable <span class="button-icon">↗</span>';
   document.getElementById("delete-course-button").hidden = true;
   error.style.display = "none";
@@ -239,7 +239,7 @@ function editCourse(id) {
   courseFormat.value = course.format || "physical";
   chooseCourseColor(course.color);
   updateVenueField();
-  document.getElementById("form-title").textContent = "Edit course";
+  document.getElementById("form-title").textContent = "Edit class";
   document.getElementById("submit-button").innerHTML = 'Save changes <span class="button-icon">↗</span>';
   document.getElementById("delete-course-button").hidden = false;
   error.style.display = "none";
@@ -400,7 +400,7 @@ export function init(context) {
     const overlapping = data.classes.some(course => course.id !== editingId && course.day === day &&
       minutes(start) < minutes(course.end) && minutes(end) > minutes(course.start));
     if (overlapping) {
-      error.textContent = "This class overlaps another course on that day.";
+      error.textContent = "This class overlaps another class on that day.";
       error.style.display = "block";
       return;
     }
