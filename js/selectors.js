@@ -1,5 +1,5 @@
 // Pure read helpers over store data. No DOM, no storage.
-import { DAYS, minutes, validTime, parseLocalDate } from "./ui.js";
+import { DAYS, minutes, validTime, parseLocalDate, localDateString } from "./ui.js";
 
 // Monday 00:00 local to the next Monday 00:00 (end exclusive).
 export function weekBounds(now) {
@@ -119,9 +119,6 @@ export function pickOpenNoteId({ requestedId, loadedId, storedOpenId, notes }) {
 const SHORT_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-const pad = (n) => String(n).padStart(2, "0");
-const dateKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-
 // Whole calendar days from `from` to `to` (both YYYY-MM-DD, valid); DST-safe.
 function dayDiff(from, to) {
   const a = parseLocalDate(from), b = parseLocalDate(to);
@@ -131,7 +128,7 @@ function dayDiff(from, to) {
 // "YYYY-MM-DD" plus `n` days.
 function addDays(date, n) {
   const d = parseLocalDate(date);
-  return dateKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n));
+  return localDateString(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n));
 }
 
 // True when the date lies in [start, start + weeks*7 days), or when there is no semester.
@@ -143,7 +140,7 @@ export function inSemester(date, semester) {
 
 // Today's classes by start time, each with its course (or null) and state.
 export function todayClasses(data, now, semester) {
-  if (!inSemester(dateKey(now), semester)) return [];
+  if (!inSemester(localDateString(now), semester)) return [];
   const todayIndex = (now.getDay() + 6) % 7;
   const nowMins = now.getHours() * 60 + now.getMinutes();
   const courses = new Map((data.courses ?? []).map((c) => [c.id, c]));
@@ -170,10 +167,12 @@ export function currentOrNextClass(data, now, semester) {
   return { kind: "done" };
 }
 
+// Deadline ascending (no valid deadline last), then title.
 const byDeadlineThenTitle = (a, b) => {
-  const da = parseLocalDate(a.deadline) ? a.deadline : "\uffff";
-  const db = parseLocalDate(b.deadline) ? b.deadline : "\uffff";
-  return da.localeCompare(db) || String(a.title ?? "").localeCompare(String(b.title ?? ""));
+  const hasA = Boolean(parseLocalDate(a.deadline)), hasB = Boolean(parseLocalDate(b.deadline));
+  if (hasA !== hasB) return hasA ? -1 : 1;
+  if (hasA && a.deadline !== b.deadline) return a.deadline < b.deadline ? -1 : 1;
+  return String(a.title ?? "").localeCompare(String(b.title ?? ""));
 };
 
 // Unfinished to-dos for today: planned > carried over > due soon, each in at most one list.
@@ -210,11 +209,11 @@ export function examsSoon(data, today, days = 14) {
 
 // Minutes of focus sessions that ended on `now`'s local date.
 export function focusToday(data, now) {
-  const key = dateKey(now);
+  const key = localDateString(now);
   let total = 0;
   for (const s of data.focusSessions ?? []) {
     const t = new Date(s.endedAt);
-    if (Number.isNaN(t.getTime()) || dateKey(t) !== key) continue;
+    if (Number.isNaN(t.getTime()) || localDateString(t) !== key) continue;
     total += s.minutes;
   }
   return total;
@@ -238,4 +237,51 @@ export function plannedDaysLabel(todo, today) {
   if (days.length === 0) return "";
   const names = days.slice(0, 3).map((d) => SHORT_DAYS[(parseLocalDate(d).getDay() + 6) % 7]);
   return `planned ${names.join(", ")}${days.length > 3 ? ` +${days.length - 3}` : ""}`;
+}
+
+// Monday of `today`'s week; the next Monday on a weekend when weekends are hidden.
+export function boardStartWeek(today, weekends) {
+  const index = (parseLocalDate(today).getDay() + 6) % 7;
+  return addDays(today, !weekends && index >= 5 ? 7 - index : -index);
+}
+
+// The planner board for the week starting `weekStart`: day columns plus the unplanned tray.
+export function boardWeek(data, weekStart, { weekends, today, semester }) {
+  const courses = new Map((data.courses ?? []).map((c) => [c.id, c]));
+  const todos = data.todos ?? [];
+  const exams = data.exams ?? [];
+  const days = [];
+  for (let i = 0; i < 7; i++) {
+    const date = addDays(weekStart, i);
+    const planned = todos
+      .filter((t) => Array.isArray(t.workDays) && t.workDays.includes(date) && (!t.done || t.doneOn === today))
+      .sort(byDeadlineThenTitle);
+    const due = todos.filter((t) => !t.done && t.deadline === date).sort(byDeadlineThenTitle);
+    const dayExams = exams.filter((e) => e.date === date);
+    if (i >= 5 && !weekends && planned.every((t) => t.done) && due.length === 0 && dayExams.length === 0) continue;
+    const classes = !inSemester(date, semester) ? [] : (data.classes ?? [])
+      .filter((cls) => cls.day === i && validTime(cls.start) && validTime(cls.end))
+      .sort((a, b) => minutes(a.start) - minutes(b.start))
+      .map((cls) => ({ cls, course: courses.get(cls.courseId) ?? null }));
+    days.push({
+      date,
+      isToday: date === today,
+      isPast: date < today,
+      classes,
+      todos: planned.map((todo) => ({ todo, done: Boolean(todo.done) })),
+      due,
+      exams: dayExams,
+      busy: planned.filter((t) => !t.done).length >= 4,
+    });
+  }
+  const tray = [];
+  for (const todo of todos) {
+    if (todo.done) continue;
+    const workDays = Array.isArray(todo.workDays) ? todo.workDays : [];
+    if (workDays.some((d) => d >= today)) continue;
+    const past = workDays.filter((d) => d < today);
+    tray.push({ todo, carriedFrom: past.length ? past.reduce((a, b) => (b > a ? b : a)) : null });
+  }
+  tray.sort((a, b) => byDeadlineThenTitle(a.todo, b.todo));
+  return { days, tray };
 }

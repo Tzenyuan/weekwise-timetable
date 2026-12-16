@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { weekBounds, focusMinutes, nextClass, nextClassLabel, comingUp, deleteCourseMessage, noteText, groupNotes, searchNotes, pickOpenNoteId, inSemester, todayClasses, currentOrNextClass, todayLists, examsSoon, focusToday, deadlineLabel, plannedDaysLabel } from "../js/selectors.js";
+import { weekBounds, focusMinutes, nextClass, nextClassLabel, comingUp, deleteCourseMessage, noteText, groupNotes, searchNotes, pickOpenNoteId, inSemester, todayClasses, currentOrNextClass, todayLists, examsSoon, focusToday, deadlineLabel, plannedDaysLabel, boardStartWeek, boardWeek } from "../js/selectors.js";
 
 test("weekBounds: Sunday belongs to the week starting the previous Monday", () => {
   const { start, end } = weekBounds(new Date(2026, 11, 20, 23, 59));
@@ -265,4 +265,80 @@ test("plannedDaysLabel", () => {
   assert.equal(plannedDaysLabel({ workDays: ["2026-12-15", "2026-12-17", "2026-12-18"] }, t), "planned Thu, Fri");
   assert.equal(plannedDaysLabel({ workDays: ["2026-12-15"] }, t), "");
   assert.equal(plannedDaysLabel({ workDays: ["2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"] }, t), "planned Wed, Thu, Fri +2");
+});
+
+// ---- planner board ----
+const todo = (o) => ({ id: o.title, title: o.title, deadline: "", done: false, courseId: null, workDays: [], doneOn: null, ...o });
+const opts = (o = {}) => ({ weekends: false, today: "2026-12-16", semester: null, ...o });
+
+test("boardStartWeek: Monday of the week, next Monday on a weekend when weekends are off", () => {
+  assert.equal(boardStartWeek("2026-12-19", false), "2026-12-21");
+  assert.equal(boardStartWeek("2026-12-19", true), "2026-12-14");
+  assert.equal(boardStartWeek("2026-12-16", false), "2026-12-14");
+});
+
+test("boardWeek: week across a month and year boundary", () => {
+  const { days } = boardWeek({}, "2026-12-28", opts({ today: "2026-12-29" }));
+  assert.deepEqual(days.map((d) => d.date), ["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01"]);
+  assert.deepEqual(days.map((d) => d.isToday), [false, true, false, false, false]);
+  assert.deepEqual(days.map((d) => d.isPast), [true, false, false, false, false]);
+});
+
+test("boardWeek: weekend day appears when it has a planned to-do, due to-do or exam", () => {
+  const planned = boardWeek({ todos: [todo({ title: "a", workDays: ["2026-12-19"] })] }, "2026-12-14", opts());
+  assert.equal(planned.days.length, 6);
+  assert.equal(planned.days[5].date, "2026-12-19");
+  const due = boardWeek({ todos: [todo({ title: "a", deadline: "2026-12-20" })] }, "2026-12-14", opts());
+  assert.deepEqual(due.days.map((d) => d.date).slice(5), ["2026-12-20"]);
+  const exam = boardWeek({ exams: [{ id: "e", name: "E", date: "2026-12-19", courseId: null }] }, "2026-12-14", opts());
+  assert.equal(exam.days.length, 6);
+  assert.equal(boardWeek({}, "2026-12-14", opts({ weekends: true })).days.length, 7);
+});
+
+test("boardWeek: busy at 4 unfinished planned, finished ones do not count", () => {
+  const mk = (n, extra = []) => ({ todos: [...Array(n)].map((_, i) => todo({ title: `t${i}`, workDays: ["2026-12-17"] })).concat(extra) });
+  const day = (data) => boardWeek(data, "2026-12-14", opts()).days[3];
+  assert.equal(day(mk(4)).busy, true);
+  assert.equal(day(mk(3)).busy, false);
+  assert.equal(day(mk(3, [todo({ title: "x", workDays: ["2026-12-17"], done: true, doneOn: "2026-12-16" })])).busy, false);
+});
+
+test("boardWeek: to-do finished today stays on its day, finished earlier is gone", () => {
+  const data = { todos: [
+    todo({ title: "today", workDays: ["2026-12-16"], done: true, doneOn: "2026-12-16" }),
+    todo({ title: "old", workDays: ["2026-12-16"], done: true, doneOn: "2026-12-15" }),
+    todo({ title: "open", workDays: ["2026-12-16"] }),
+  ] };
+  const d = boardWeek(data, "2026-12-14", opts()).days[2];
+  assert.deepEqual(d.todos.map((x) => [x.todo.title, x.done]), [["open", false], ["today", true]]);
+});
+
+test("boardWeek: due lists unfinished to-dos by deadline date", () => {
+  const data = { todos: [todo({ title: "a", deadline: "2026-12-17" }), todo({ title: "b", deadline: "2026-12-17", done: true })] };
+  assert.deepEqual(boardWeek(data, "2026-12-14", opts()).days[3].due.map((t) => t.title), ["a"]);
+});
+
+test("boardWeek: tray order and carriedFrom", () => {
+  const data = { todos: [
+    todo({ title: "none" }),
+    todo({ title: "late", deadline: "2026-12-20" }),
+    todo({ title: "soon", deadline: "2026-12-17" }),
+    todo({ title: "carried", deadline: "2026-12-18", workDays: ["2026-12-14", "2026-12-15"] }),
+    todo({ title: "planned", workDays: ["2026-12-16"] }),
+    todo({ title: "finished", done: true }),
+  ] };
+  const { tray } = boardWeek(data, "2026-12-14", opts());
+  assert.deepEqual(tray.map((x) => x.todo.title), ["soon", "carried", "late", "none"]);
+  assert.deepEqual(tray.map((x) => x.carriedFrom), [null, "2026-12-15", null, null]);
+});
+
+test("boardWeek: classes only inside the semester; missing course gives null", () => {
+  const data = { courses: [{ id: "c", name: "C", color: "#fff" }], classes: [
+    { id: "1", courseId: "gone", day: 2, start: "10:00", end: "11:00" },
+    { id: "2", courseId: "c", day: 2, start: "09:00", end: "10:00" },
+  ] };
+  const wed = boardWeek(data, "2026-12-14", opts()).days[2];
+  assert.deepEqual(wed.classes.map((x) => [x.cls.id, x.course?.id ?? null]), [["2", "c"], ["1", null]]);
+  const out = boardWeek(data, "2026-12-14", opts({ semester: { start: "2027-01-04", weeks: 10 } }));
+  assert.equal(out.days[2].classes.length, 0);
 });
