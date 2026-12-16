@@ -73,9 +73,11 @@ function renderList() {
     const actions = el("div", "course-empty-actions");
     const add = el("button", "button button-primary", "+ Add course");
     add.type = "button";
+    add.dataset.focusKey = "empty-add";
     add.addEventListener("click", () => openCourseForm());
     const timetable = el("a", "button button-secondary", "Add a class in the timetable");
     timetable.href = "#timetable";
+    timetable.dataset.focusKey = "empty-timetable";
     actions.append(add, timetable);
     empty.append(actions);
     list.replaceChildren(empty);
@@ -86,6 +88,7 @@ function renderList() {
   list.replaceChildren(...courses.map(course => {
     const block = el("a", "course-block");
     block.href = coursePath(course.id);
+    block.dataset.focusKey = `course:${course.id}`;
     block.style.setProperty("--course-color", course.color);
     block.append(el("span", "course-block-name", course.name));
     if (course.code) block.append(el("span", "course-block-code", course.code));
@@ -217,6 +220,7 @@ function renderDetail(course) {
   $("dash-classes").replaceChildren(...(classes.length ? classes.map(klass => {
     const row = el("button", "dash-row dash-row-button");
     row.type = "button";
+    row.dataset.focusKey = `class:${klass.id}`;
     const type = klass.type === "tutorial" ? "Tutorial" : "Lecture";
     const when = `${DAYS[klass.day].slice(0, 3)} ${klass.start}–${klass.end}`;
     const left = el("span", "dash-row-main");
@@ -244,6 +248,7 @@ function renderDetail(course) {
   $("dash-notes").replaceChildren(...(notes.length ? notes.map(note => {
     const row = el("button", "dash-row dash-row-button");
     row.type = "button";
+    row.dataset.focusKey = `note:${note.id}`;
     row.append(el("span", "dash-row-title", note.title || "Untitled note"), el("span", "dash-row-when", editedLabel(note.updatedAt)));
     row.addEventListener("click", () => openNote(note.id));
     return row;
@@ -301,6 +306,9 @@ function submitItemForm(event) {
 }
 
 function render() {
+  // Rebuilt rows replace the focused one; put focus back on its replacement afterwards.
+  const active = document.activeElement;
+  const focusKey = active && (list.contains(active) || dash.contains(active)) ? active.dataset.focusKey : undefined;
   const course = currentCourseId ? courseById(currentCourseId) : null;
   listHead.hidden = Boolean(course);
   list.hidden = Boolean(course);
@@ -308,6 +316,11 @@ function render() {
   dash.hidden = !course;
   if (course) renderDetail(course);
   else renderList();
+  if (focusKey && !active.isConnected) {
+    const again = [...list.querySelectorAll("[data-focus-key]"), ...dash.querySelectorAll("[data-focus-key]")]
+      .find(node => node.dataset.focusKey === focusKey && !node.closest("[hidden]"));
+    again?.focus({ preventScroll: true });
+  }
 }
 
 // Called by main.js routing. Returns true when the course page for courseId is shown.
