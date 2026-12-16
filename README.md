@@ -17,7 +17,7 @@ Weekwise is a lightweight weekly timetable and study planner that runs directly 
 - View a weekly timetable, with an option to include Saturday and Sunday.
 - Schedule classes to the minute on an aligned hourly grid with quarter-hour guides.
 - Choose from 18 distinct course colors in a grid palette. A course has one color, shared by all of its classes.
-- Keep a **Courses** tab with every course (name, optional code, instructor and credits), its next class and its open to-dos. Matching course names, ignoring case and spacing, always reach the same course.
+- Keep a **Courses** tab with every course (name, optional code, instructor and credits), its next class and its open to-dos. Matching course names, ignoring capital letters and surrounding spaces, always reach the same course.
 - Open a **course page** that gathers the course's classes, upcoming exams and unfinished to-dos, notes, and focus time this week, with an optional weekly focus goal in hours.
 - Write **many notes**, each with a title, an optional course tag, search across titles and text (including code blocks), and notes grouped by course. Delete asks first.
 - Link exams, to-dos, classes, notes and Pomodoro focus time to courses. Deleting a course keeps its exams, to-dos, notes and focus history, which become unassigned; its classes are deleted.
@@ -72,6 +72,8 @@ All course data lives in one `localStorage` key, `weekwise-data-v2`, owned only 
 
 Settings keep their own small keys: `weekwise-theme-v1`, `weekwise-weekends-v1`, `weekwise-semester-v1`, and `weekwise-pomodoro-chime-v1`. The version 1 keys (`weekwise-courses-v1`, `weekwise-exams-v1`, `weekwise-todos-v1`, `weekwise-notes-v1`) are read once to convert existing data and are never written or deleted afterwards.
 
+If `weekwise-data-v2` cannot be read, its text is first copied to `weekwise-data-v2-corrupt-<time>` and the app starts empty. If it was saved by a newer version (`version` above 2), the app shows it read-only with a notice and saves nothing until the page is reloaded on the newer version.
+
 ## Run locally
 
 Serve the repository directory with any static HTTP server and open it in a current browser; this gives browser storage a consistent origin. For example, `python -m http.server 5173` and then open `http://localhost:5173`. GitHub Pages hosts the deployed version at [tzenyuan.github.io/weekwise-timetable](https://tzenyuan.github.io/weekwise-timetable/).
@@ -86,7 +88,7 @@ npm test
 
 Unit tests cover the logic. Check the screens in a current desktop browser, and again at about 375px width, in all five themes:
 
-1. Open the app, add classes on different weekdays, and confirm the weekly view, editing, weekend toggle, and automatic save work after a reload. Typing a new course name in the class form creates a course; typing an existing name in any case or spacing uses that course.
+1. Open the app, add classes on different weekdays, and confirm the weekly view, editing, weekend toggle, and automatic save work after a reload. Typing a new course name in the class form creates a course; typing an existing name with different capital letters or surrounding spaces uses that course.
 2. Change a course color and verify that every class of that course uses it. Try each theme and check the layout at a narrow window width.
 3. Set the semester start date and number of weeks, then verify the percentage complete. Add an exam and a to-do with a deadline and a course; check the countdown, completion checkbox, course chip, Pomodoro controls, and optional session-end chime.
 4. In Courses, add a course, open its page, and check the four boxes: classes (click one to edit it, use Add class), coming up (add an exam or to-do), notes (New note opens it in Notes), and focus this week. Set a weekly goal with Edit course and complete a focus session with the course chosen under "Studying:"; the total and goal bar should update. Delete the course and confirm its exams, to-dos and notes remain as "No course" and the Pomodoro picker returns to "No course".
@@ -105,6 +107,7 @@ Unit tests cover the logic. Check the screens in a current desktop browser, and 
 - Underlined text in `.md` exports uses the widely supported inline HTML `<u>` tag because standard Markdown has no underline syntax.
 - Weekwise does not have accounts, cloud backup, notifications, or collaboration.
 - Old-version tabs: a tab opened before the update (or a cached copy) keeps running the old code and saving to the version 1 keys, which the new version no longer reads. The new version shows a notice when it detects such a change, but does not merge it. Rolling back to the old version brings back the version 1 data as it was at conversion time, plus any edits made in old tabs; anything created only in the new version (courses, multiple notes, focus time) is not visible to the old version.
+- Newer-version data: if a newer WeekWise has saved the data, this version only displays it and keeps nothing you change. Unreadable saved data is kept in a `weekwise-data-v2-corrupt-<time>` key but is not repaired or restored automatically.
 
 ## License
 

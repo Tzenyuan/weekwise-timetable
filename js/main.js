@@ -81,10 +81,13 @@ function navigate(hash) {
 // A tab running the previous version wrote to a version 1 key: show a persistent notice until dismissed.
 const oldVersionBanner = document.getElementById("old-version-banner");
 document.getElementById("old-version-dismiss").addEventListener("click", () => { oldVersionBanner.hidden = true; });
+// The saved data came from a newer version: the store is read-only, so say so until reload.
+const newerVersionBanner = document.getElementById("newer-version-banner");
 const store = createStore({
   storage: window.localStorage,
   markdownToHtml: markdownToSafeHtml,
-  onOldVersion: () => { oldVersionBanner.hidden = false; }
+  onOldVersion: () => { oldVersionBanner.hidden = false; },
+  onNewerVersion: () => { newerVersionBanner.hidden = false; }
 });
 store.subscribe((data, meta) => {
   if (meta.saveFailed) {

@@ -401,3 +401,63 @@ test("createStore with nothing stored starts empty and still works if the write 
   full.setItem = () => { throw new Error("QuotaExceededError"); };
   assert.equal(createStore({ storage: full, newId: seq() }).get().courses.length, 2);
 });
+
+test("migrateV1 lets only valid classes name and colour a course", () => {
+  const map = {
+    [V1_KEYS.classes]: JSON.stringify([
+      klass("k1", "calculus ii", 0, "#111111", { start: "06:00", end: "07:00" }),
+      klass("k2", "Calculus II", 2, "#E36B2C"),
+    ]),
+  };
+  const { data } = runMigrate(map);
+  assert.equal(data.courses.length, 1);
+  assert.equal(data.courses[0].name, "Calculus II");
+  assert.equal(data.courses[0].color, "#E36B2C");
+  assert.deepEqual(data.classes.map((k) => k.id), ["k2"]);
+});
+
+test("createStore goes read-only on data saved by a newer version", () => {
+  const newer = { ...emptyData(), version: 3, courses: [{ id: "c1", name: "Future", color: "#E36B2C" }] };
+  const text = JSON.stringify(newer);
+  const storage = fakeStorage({ [DATA_KEY]: text });
+  let newerCalls = 0;
+  const store = createStore({ storage, onNewerVersion: () => { newerCalls += 1; } });
+  assert.equal(store.isReadOnly(), true);
+  assert.equal(newerCalls, 1);
+  assert.equal(store.get().courses[0].name, "Future");
+  const seen = [];
+  store.subscribe((data, meta) => seen.push(meta));
+  assert.equal(store.update((d) => { addCourse(d, { name: "Other" }); }), false);
+  assert.equal(storage.getItem(DATA_KEY), text, "nothing written");
+  assert.equal(store.get().courses.length, 1);
+  assert.deepEqual(seen, []);
+});
+
+test("a cross-tab change from a newer version makes the store read-only", () => {
+  const storage = fakeStorage();
+  let newerCalls = 0;
+  const store = createStore({ storage, onNewerVersion: () => { newerCalls += 1; } });
+  assert.equal(store.isReadOnly(), false);
+  const newer = { ...emptyData(), version: 3, courses: [{ id: "c1", name: "Future", color: "#E36B2C" }] };
+  const text = JSON.stringify(newer);
+  storage.setItem(DATA_KEY, text);
+  store.handleStorageEvent({ key: DATA_KEY, newValue: text });
+  assert.equal(store.isReadOnly(), true);
+  assert.equal(newerCalls, 1);
+  assert.equal(store.get().courses[0].name, "Future");
+  assert.equal(store.update((d) => { addCourse(d, { name: "Other" }); }), false);
+  assert.equal(storage.getItem(DATA_KEY), text);
+});
+
+test("createStore backs up unreadable saved data once before any write", () => {
+  const storage = fakeStorage({ [DATA_KEY]: "{not json" });
+  const store = createStore({ storage, now: () => new Date(1765843200000) });
+  assert.equal(storage.getItem(`${DATA_KEY}-corrupt-1765843200000`), "{not json");
+  assert.deepEqual(store.get(), emptyData());
+  assert.equal(store.isReadOnly(), false);
+  assert.equal(store.update((d) => { addCourse(d, { name: "A" }); }), true);
+  store.update((d) => { addCourse(d, { name: "B" }); });
+  const backups = [...storage.map.keys()].filter((k) => k.includes("-corrupt-"));
+  assert.equal(backups.length, 1);
+  assert.equal(storage.getItem(backups[0]), "{not json");
+});

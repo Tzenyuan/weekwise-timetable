@@ -32,6 +32,9 @@
         <span>WeekWise is open in another tab running an older version. Changes made there won't appear here. Close or reload that tab.</span>
         <button type="button" id="old-version-dismiss">Dismiss</button>
       </div>
+      <div class="old-version-banner" id="newer-version-banner" role="alert" hidden>
+        <span>This WeekWise data was saved by a newer version. Changes here won't be saved. Reload the page after updating.</span>
+      </div>
 
       <nav class="app-tabs" role="tablist" aria-label="Weekwise sections">
         <button class="app-tab" id="planner-tab" type="button" role="tab" aria-controls="planner-page" aria-selected="true">Timetable</button>
@@ -102,7 +105,7 @@
             </section>
             <section class="form-panel">
               <div class="panel-heading">
-                <h2 id="form-title">Add a course</h2><span class="heading-icon">✳</span>
+                <h2 id="form-title">Add a class</h2><span class="heading-icon">✳</span>
               </div>
               <form id="course-form">
                 <div class="field">
@@ -153,7 +156,7 @@
                 </div>
                 <p class="form-error" id="form-error" role="alert"></p>
                 <button class="button button-primary form-submit" type="submit" id="submit-button">Add to timetable <span class="button-icon">↗</span></button>
-                <button class="button button-secondary form-submit" type="button" id="delete-course-button" hidden>Remove course</button>
+                <button class="button button-secondary form-submit" type="button" id="delete-course-button" hidden>Remove class</button>
                 <p class="form-hint">Select a course to edit it. Your timetable saves automatically.</p>
               </form>
             </section>

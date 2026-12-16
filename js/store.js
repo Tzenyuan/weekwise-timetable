@@ -6,6 +6,7 @@
 import { newId as defaultNewId, minutes, validTime, validColor, colorForName, escapeHtml } from "./ui.js";
 
 export const DATA_KEY = "weekwise-data-v2";
+export const DATA_VERSION = 2;
 export const V1_KEYS = {
   classes: "weekwise-courses-v1",
   exams: "weekwise-exams-v1",
@@ -19,7 +20,7 @@ const DAY_END = minutes("20:00");
 
 export function emptyData() {
   return {
-    version: 2,
+    version: DATA_VERSION,
     courses: [],
     classes: [],
     exams: [],
@@ -35,6 +36,8 @@ const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v)
 const str = (v, fallback = "") => (typeof v === "string" ? v : fallback);
 const nonEmptyStr = (v) => typeof v === "string" && v.length > 0;
 const nameKey = (name) => name.trim().toLocaleLowerCase();
+// Saved by a later WeekWise whose format this version may not understand.
+const isNewerVersion = (raw) => isObject(raw) && typeof raw.version === "number" && raw.version > DATA_VERSION;
 
 function optionalNumber(value, valid) {
   if (value === null || value === undefined || value === "") return null;
@@ -50,6 +53,15 @@ function validateName(name) {
   if (!trimmed) return { error: "name-required" };
   if (trimmed.length > NAME_MAX) return { error: "name-too-long" };
   return { name: trimmed };
+}
+
+// Day, start and end make a class that fits the 08:00-20:00 timetable.
+function validClassTime(k) {
+  if (!Number.isInteger(k.day) || k.day < 0 || k.day > 6) return false;
+  if (!validTime(k.start) || !validTime(k.end)) return false;
+  const start = minutes(k.start);
+  const end = minutes(k.end);
+  return start >= DAY_START && end <= DAY_END && end > start;
 }
 
 function listOf(raw, key) {
@@ -82,12 +94,7 @@ export function normalizeData(raw) {
 
   const classIds = new Set();
   for (const k of listOf(raw, "classes")) {
-    if (!nonEmptyStr(k.id) || classIds.has(k.id) || !courseIds.has(k.courseId)) continue;
-    if (!Number.isInteger(k.day) || k.day < 0 || k.day > 6) continue;
-    if (!validTime(k.start) || !validTime(k.end)) continue;
-    const start = minutes(k.start);
-    const end = minutes(k.end);
-    if (start < DAY_START || end > DAY_END || end <= start) continue;
+    if (!nonEmptyStr(k.id) || classIds.has(k.id) || !courseIds.has(k.courseId) || !validClassTime(k)) continue;
     classIds.add(k.id);
     data.classes.push({
       id: k.id,
@@ -214,10 +221,13 @@ export function migrateV1(readKey, { newId = defaultNewId, now = () => new Date(
 
   const data = emptyData();
   const classes = read(V1_KEYS.classes, Array.isArray) ?? [];
+  const classIds = new Set();
   for (const k of classes.filter(isObject)) {
-    if (typeof k.name !== "string") continue;
+    // Validate the class first, so one that would be dropped never names or colours its course.
+    if (typeof k.name !== "string" || !nonEmptyStr(k.id) || classIds.has(k.id) || !validClassTime(k)) continue;
     const name = k.name.trim().slice(0, NAME_MAX).trim();
     if (!name) continue;
+    classIds.add(k.id);
     const courseId = ensureCourse(data, name, k.color, { id: newId("c"), now: now() });
     const { name: _name, color: _color, ...rest } = k;
     data.classes.push({ ...rest, courseId });
@@ -260,8 +270,19 @@ export function createStore({
   newId = defaultNewId,
   markdownToHtml, // used by the v1 migration
   onOldVersion = () => {},
+  onNewerVersion = () => {}, // the saved data came from a newer WeekWise: the store is now read-only
 } = {}) {
   const listeners = new Set();
+  let readOnly = false;
+
+  // Parsed saved data -> state. Data from a newer version is shown but never written over.
+  function fromSaved(parsed) {
+    if (isNewerVersion(parsed) && !readOnly) {
+      readOnly = true;
+      onNewerVersion();
+    }
+    return normalizeData(parsed);
+  }
 
   function load() {
     let raw = null;
@@ -279,11 +300,19 @@ export function createStore({
       }
       return converted;
     }
+    let parsed;
     try {
-      return normalizeData(JSON.parse(raw));
+      parsed = JSON.parse(raw);
     } catch {
+      // Keep a copy of the unreadable text before anything overwrites it.
+      try {
+        storage.setItem(`${DATA_KEY}-corrupt-${now().getTime()}`, raw);
+      } catch {
+        // Could not back it up (storage full); carry on with empty data as before.
+      }
       return emptyData();
     }
+    return fromSaved(parsed);
   }
 
   let state = load();
@@ -294,8 +323,10 @@ export function createStore({
 
   return {
     get: () => structuredClone(state),
+    isReadOnly: () => readOnly,
 
     update(mutator) {
+      if (readOnly) return false;
       const draft = structuredClone(state);
       mutator(draft, { newId, now });
       state = normalizeData(draft);
@@ -317,7 +348,7 @@ export function createStore({
     handleStorageEvent({ key, newValue } = {}) {
       if (key === DATA_KEY) {
         try {
-          state = newValue == null ? emptyData() : normalizeData(JSON.parse(newValue));
+          state = newValue == null ? emptyData() : fromSaved(JSON.parse(newValue));
         } catch {
           state = emptyData();
         }
