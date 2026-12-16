@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   DATA_KEY, V1_KEYS, emptyData, normalizeData, addCourse, updateCourse,
-  ensureCourse, deleteCourse, addFocusSession, createStore,
+  ensureCourse, deleteCourse, addFocusSession, createStore, migrateV1,
 } from "../js/store.js";
 
 function fakeStorage(initial = {}) {
@@ -249,4 +249,155 @@ test("normalizeData coerces class type and format to the allowed values", () => 
   assert.deepEqual(by.a, ["lecture", "physical"]);
   assert.deepEqual(by.b, ["tutorial", "online"]);
   assert.deepEqual(by.c, ["lecture", "physical"]);
+});
+
+// ---- Conversion from version 1 ----
+
+const V1_NOW = new Date("2026-12-16T08:00:00Z");
+const klass = (id, name, day, color, extra = {}) => ({
+  id, name, venue: "R1", type: "lecture", format: "physical", day, start: "10:00", end: "11:30", color, ...extra,
+});
+function v1Fixture(overrides = {}) {
+  return {
+    [V1_KEYS.classes]: JSON.stringify([
+      klass("k1", "Calculus II", 0, "#E36B2C"),
+      klass("k2", "calculus ii ", 3, "#E36B2C", { type: "tutorial" }),
+      klass("k3", "Data & Society", 1, "#1683B5"),
+    ]),
+    [V1_KEYS.exams]: JSON.stringify([{ id: "e1", name: "Midterm", date: "2027-01-12" }]),
+    [V1_KEYS.todos]: JSON.stringify([
+      { id: "t1", title: "Problem set", deadline: "2026-12-18", done: false },
+      { id: "t2", title: "Read ch. 3", deadline: "2026-12-20", done: true },
+    ]),
+    [V1_KEYS.notes]: JSON.stringify({ title: "Week 1", content: "<p>hi</p>", format: "rich-html" }),
+    ...overrides,
+  };
+}
+function runMigrate(map, extra = {}) {
+  const warnings = [];
+  const data = migrateV1((k) => (k in map ? map[k] : null), {
+    newId: seq(), now: () => V1_NOW, markdownToHtml: (md) => `<md>${md}</md>`, warn: (m) => warnings.push(m), ...extra,
+  });
+  return { data, warnings };
+}
+
+test("migrateV1 groups classes into courses and converts the rest", () => {
+  const { data, warnings } = runMigrate(v1Fixture());
+  assert.deepEqual(warnings, []);
+  assert.equal(data.version, 2);
+  assert.equal(data.courses.length, 2);
+  assert.equal(data.courses[0].name, "Calculus II");
+  assert.equal(data.courses[0].color, "#E36B2C");
+  assert.equal(data.courses[1].name, "Data & Society");
+  assert.equal(data.courses[1].color, "#1683B5");
+  assert.equal(data.classes.length, 3);
+  assert.deepEqual(data.classes.map((k) => k.id), ["k1", "k2", "k3"]);
+  assert.equal(data.classes[0].courseId, data.courses[0].id);
+  assert.equal(data.classes[1].courseId, data.courses[0].id);
+  assert.equal(data.classes[2].courseId, data.courses[1].id);
+  assert.equal(data.classes[1].type, "tutorial");
+  for (const k of data.classes) {
+    assert.equal("name" in k, false);
+    assert.equal("color" in k, false);
+  }
+  assert.deepEqual(data.exams, [{ id: "e1", name: "Midterm", date: "2027-01-12", courseId: null }]);
+  assert.deepEqual(data.todos.map((t) => [t.id, t.title, t.deadline, t.done, t.courseId]), [
+    ["t1", "Problem set", "2026-12-18", false, null],
+    ["t2", "Read ch. 3", "2026-12-20", true, null],
+  ]);
+  assert.equal(data.notes.length, 1);
+  assert.equal(data.notes[0].title, "Week 1");
+  assert.equal(data.notes[0].content, "<p>hi</p>");
+  assert.equal(data.notes[0].courseId, null);
+  assert.equal(data.notes[0].createdAt, "2026-12-16T08:00:00.000Z");
+  assert.equal(data.notes[0].updatedAt, "2026-12-16T08:00:00.000Z");
+  assert.equal(data.openNoteId, data.notes[0].id);
+  assert.deepEqual(data.focusSessions, []);
+});
+
+test("migrateV1 converts a Markdown note with the injected converter", () => {
+  const notes = JSON.stringify({ title: "MD", content: "# Hi", format: "markdown" });
+  const { data } = runMigrate(v1Fixture({ [V1_KEYS.notes]: notes }));
+  assert.equal(data.notes[0].content, "<md># Hi</md>");
+});
+
+test("migrateV1 skips an empty untitled note", () => {
+  for (const title of ["", "My study notes"]) {
+    for (const content of ["", "<p><br></p>", "<div> &nbsp; </div>"]) {
+      const notes = JSON.stringify({ title, content, format: "rich-html" });
+      const { data } = runMigrate(v1Fixture({ [V1_KEYS.notes]: notes }));
+      assert.deepEqual(data.notes, []);
+      assert.equal(data.openNoteId, null);
+    }
+  }
+  const titled = JSON.stringify({ title: "Plan", content: "", format: "rich-html" });
+  assert.equal(runMigrate(v1Fixture({ [V1_KEYS.notes]: titled })).data.notes.length, 1);
+  const body = JSON.stringify({ title: "", content: "<p>x</p>", format: "rich-html" });
+  const kept = runMigrate(v1Fixture({ [V1_KEYS.notes]: body })).data.notes[0];
+  assert.equal(kept.title, "Untitled note");
+});
+
+test("migrateV1 treats an unparsable or wrong-type key as empty", () => {
+  const { data, warnings } = runMigrate(v1Fixture({ [V1_KEYS.exams]: "{not json", [V1_KEYS.todos]: '{"a":1}', [V1_KEYS.notes]: "[]" }));
+  assert.equal(data.classes.length, 3);
+  assert.deepEqual(data.exams, []);
+  assert.deepEqual(data.todos, []);
+  assert.deepEqual(data.notes, []);
+  assert.equal(warnings.length, 3);
+  const none = runMigrate({});
+  assert.deepEqual(none.data, emptyData());
+  assert.deepEqual(none.warnings, []);
+});
+
+test("migrateV1 survives a throwing readKey and garbage classes", () => {
+  const data = migrateV1(() => { throw new Error("denied"); }, { newId: seq(), now: () => V1_NOW, warn: () => {} });
+  assert.deepEqual(data, emptyData());
+  const junk = JSON.stringify([null, 5, klass("a", "   ", 0, "#E36B2C"), klass("b", 7, 0, "#E36B2C"), klass("c", "Bad day", 9, "#E36B2C"), klass("d", "OK", 0, "nope")]);
+  const r = runMigrate({ [V1_KEYS.classes]: junk });
+  assert.deepEqual(r.data.classes.map((k) => k.id), ["d"]);
+  assert.deepEqual(r.data.courses.map((c) => c.name), ["OK"]);
+  assert.match(r.data.courses[0].color, /^#[0-9a-fA-F]{6}$/);
+});
+
+test("migrateV1 truncates a long class name to the course limit", () => {
+  const long = "x".repeat(130);
+  const { data } = runMigrate({ [V1_KEYS.classes]: JSON.stringify([klass("k1", `  ${long} `, 0, "#E36B2C")]) });
+  assert.equal(data.courses[0].name, "x".repeat(120));
+  assert.equal(data.classes.length, 1);
+});
+
+test("createStore converts v1 data once, writes DATA_KEY, leaves v1 keys alone", () => {
+  const initial = v1Fixture();
+  const storage = fakeStorage(initial);
+  const writes = [];
+  const origSet = storage.setItem;
+  storage.setItem = (k, v) => { writes.push(k); origSet(k, v); };
+  const store = createStore({ storage, newId: seq(), now: () => V1_NOW, markdownToHtml: (m) => m });
+  assert.equal(store.get().courses.length, 2);
+  assert.deepEqual(writes, [DATA_KEY]);
+  assert.equal(JSON.parse(storage.getItem(DATA_KEY)).classes.length, 3);
+  for (const key of Object.values(V1_KEYS)) assert.equal(storage.getItem(key), initial[key]);
+  const removed = [];
+  storage.removeItem = (k) => removed.push(k);
+  createStore({ storage });
+  assert.deepEqual(removed, []);
+});
+
+test("createStore does not read v1 keys when DATA_KEY exists", () => {
+  const storage = fakeStorage({ [DATA_KEY]: JSON.stringify(emptyData()) });
+  const reads = [];
+  const origGet = storage.getItem;
+  storage.getItem = (k) => { reads.push(k); return origGet(k); };
+  createStore({ storage });
+  assert.deepEqual(reads, [DATA_KEY]);
+});
+
+test("createStore with nothing stored starts empty and still works if the write fails", () => {
+  const storage = fakeStorage();
+  storage.setItem = () => { throw new Error("QuotaExceededError"); };
+  const store = createStore({ storage });
+  assert.deepEqual(store.get(), emptyData());
+  const full = fakeStorage(v1Fixture());
+  full.setItem = () => { throw new Error("QuotaExceededError"); };
+  assert.equal(createStore({ storage: full, newId: seq() }).get().courses.length, 2);
 });

@@ -3,7 +3,7 @@
 // timestamps default to newId(...) / new Date(); pass `{ id, now }` as the last
 // argument to override (tests, or createStore's own newId/now via the mutator's
 // second argument).
-import { newId as defaultNewId, minutes, validTime, validColor, colorForName } from "./ui.js";
+import { newId as defaultNewId, minutes, validTime, validColor, colorForName, escapeHtml } from "./ui.js";
 
 export const DATA_KEY = "weekwise-data-v2";
 export const V1_KEYS = {
@@ -196,11 +196,69 @@ export function addFocusSession(data, { courseId, minutes: mins, endedAt }, opts
   data.focusSessions.push({ id: opts.id ?? defaultNewId("f"), courseId: courseId ?? null, minutes: mins, endedAt });
 }
 
+// Version 1 -> version 2. Pure: reads through `readKey`, never writes storage.
+// An unreadable or wrong-typed key counts as empty; the others still convert.
+export function migrateV1(readKey, { newId = defaultNewId, now = () => new Date(), markdownToHtml, warn = console.warn } = {}) {
+  const read = (key, isRightType) => {
+    try {
+      const text = readKey(key);
+      if (text === null || text === undefined) return null;
+      const value = JSON.parse(text);
+      if (isRightType(value)) return value;
+      warn(`WeekWise: ${key} has an unexpected shape; skipped.`);
+    } catch (error) {
+      warn(`WeekWise: could not read ${key}; skipped.`, error);
+    }
+    return null;
+  };
+
+  const data = emptyData();
+  const classes = read(V1_KEYS.classes, Array.isArray) ?? [];
+  for (const k of classes.filter(isObject)) {
+    if (typeof k.name !== "string") continue;
+    const name = k.name.trim().slice(0, NAME_MAX).trim();
+    if (!name) continue;
+    const courseId = ensureCourse(data, name, k.color, { id: newId("c"), now: now() });
+    const { name: _name, color: _color, ...rest } = k;
+    data.classes.push({ ...rest, courseId });
+  }
+  data.exams = (read(V1_KEYS.exams, Array.isArray) ?? []).filter(isObject).map((e) => ({ ...e, courseId: null }));
+  data.todos = (read(V1_KEYS.todos, Array.isArray) ?? []).filter(isObject).map((t) => ({ ...t, courseId: null }));
+
+  const note = read(V1_KEYS.notes, isObject);
+  if (note) {
+    const content = str(note.content);
+    const title = str(note.title).trim();
+    const hasText = content.replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ").trim() !== "";
+    if (hasText || (title && title !== "My study notes")) {
+      let html = content;
+      if (note.format !== "rich-html") {
+        try {
+          html = markdownToHtml(content);
+        } catch (error) {
+          warn("WeekWise: could not convert the Markdown note; kept as plain text.", error);
+          html = `<p>${escapeHtml(content)}</p>`;
+        }
+      }
+      const stamp = now().toISOString();
+      const id = newId("n");
+      data.notes.push({ id, title: title || "Untitled note", content: html, courseId: null, createdAt: stamp, updatedAt: stamp });
+      data.openNoteId = id;
+    }
+  }
+
+  const clean = normalizeData(data);
+  // A course exists only because of its classes; drop ones whose classes were all invalid.
+  const used = new Set(clean.classes.map((k) => k.courseId));
+  clean.courses = clean.courses.filter((c) => used.has(c.id));
+  return clean;
+}
+
 export function createStore({
   storage,
   now = () => new Date(),
   newId = defaultNewId,
-  markdownToHtml, // used by the v1 migration (Task 4)
+  markdownToHtml, // used by the v1 migration
   onOldVersion = () => {},
 } = {}) {
   const listeners = new Set();
@@ -213,9 +271,13 @@ export function createStore({
       return emptyData();
     }
     if (raw === null || raw === undefined) {
-      // Task 4 plugs v1 migration in here: DATA_KEY is absent, so convert the
-      // V1_KEYS data (using markdownToHtml) instead of starting empty.
-      return emptyData();
+      const converted = migrateV1((key) => storage.getItem(key), { newId, now, markdownToHtml });
+      try {
+        storage.setItem(DATA_KEY, JSON.stringify(converted));
+      } catch {
+        // Not saved; the converted data still works in memory and is retried on the next update.
+      }
+      return converted;
     }
     try {
       return normalizeData(JSON.parse(raw));
