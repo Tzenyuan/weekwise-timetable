@@ -113,8 +113,10 @@ async function firstSignInFlow(uid) {
     docs = await (await cloudModule()).readAll(uid);
   } catch (error) {
     if (error?.code === "account-deleted") { accountWasDeleted(uid); return; }
-    console.warn("WeekWise: could not read the account for first sign-in.", error);
-    ctx.showToast("Couldn't reach your account. Try again when you're online.");
+    console.warn("WeekWise: could not read the account for first sign-in.", error?.code, error);
+    ctx.showToast(error?.code === "permission-denied"
+      ? "Sync isn't set up correctly yet (database rules). Your data is safe on this device."
+      : "Couldn't reach your account. Try again when you're online.");
     window.addEventListener("online", () => ensureAccount(uid), { once: true });
     return;
   }
