@@ -48,8 +48,16 @@ export function renderAccountButton() {
   } else {
     button.classList.add("is-guest");
     button.setAttribute("aria-label", "Sign in or view your profile");
-    button.replaceChildren();
-    button.textContent = "Sign in";
+    // Text on wide screens; a person icon on phones, where the header has no room (aria-label carries the meaning).
+    const label = document.createElement("span");
+    label.className = "account-label";
+    label.textContent = "Sign in";
+    const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    icon.setAttribute("class", "account-icon");
+    icon.setAttribute("viewBox", "0 0 24 24");
+    icon.setAttribute("aria-hidden", "true");
+    icon.innerHTML = '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/>';
+    button.replaceChildren(label, icon);
   }
 }
 

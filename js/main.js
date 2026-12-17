@@ -6,7 +6,10 @@ import { init as initCourses, showCourses } from "./courses.js";
 import { init as initToday, showToday } from "./today.js";
 import { createStore } from "./store.js";
 import { markdownToSafeHtml } from "./editor.js";
-import { init as initProfile, showProfile } from "./profile.js";
+import { init as initProfile, showProfile, renderAccountButton } from "./profile.js";
+import { initWelcome, showWelcome } from "./welcome.js";
+import { ACCOUNT_KEY, parseAccount, guestAccount, googleAccount, startScreen, hasAnyData } from "./account.js";
+import { watchUser } from "./auth.js";
 
 const themeStorageKey = "weekwise-theme-v1";
 const themes = ["mint", "lemon", "shu", "sumi", "yoru"];
@@ -160,7 +163,53 @@ initStudy(context);
 initNotes(context);
 initCourses(context);
 initToday(context);
-initProfile(context, { onSignedOut: () => navigate("#today") });
+initWelcome(context);
+initProfile(context, { onSignedOut: welcomeAfterSignOut });
+
+// Who is using this device: welcome page on a first visit, guest for existing users, Google session check.
+function afterWelcome() {
+  renderAccountButton();
+  if (parseAccount(readPreference(ACCOUNT_KEY))?.mode === "google") watchGoogleSession();
+  route();
+}
+function welcomeAfterSignOut() {
+  renderAccountButton();
+  navigate("#today");
+  showWelcome({ onDone: afterWelcome });
+}
+let watchingSession = false;
+function watchGoogleSession() {
+  if (watchingSession) return;
+  watchingSession = true;
+  watchUser(user => {
+    if (parseAccount(readPreference(ACCOUNT_KEY))?.mode !== "google") return;
+    if (user) {
+      savePreference(ACCOUNT_KEY, googleAccount(user)); // keep the cached name and picture fresh for offline starts
+      renderAccountButton();
+    } else {
+      removePreference(ACCOUNT_KEY); // the Google session ended outside this tab
+      welcomeAfterSignOut();
+    }
+  });
+}
+const startAccount = parseAccount(readPreference(ACCOUNT_KEY));
+if (startScreen({ account: startAccount, hasData: hasAnyData(store.get()) }) === "welcome") {
+  showWelcome({ onDone: afterWelcome });
+} else if (startAccount === null) {
+  savePreference(ACCOUNT_KEY, guestAccount()); // existing user: carry on as a guest, no welcome page
+} else if (startAccount.mode === "google") {
+  watchGoogleSession();
+}
+renderAccountButton();
+window.addEventListener("storage", event => {
+  if (event.key !== ACCOUNT_KEY) return;
+  if (parseAccount(event.newValue) === null) welcomeAfterSignOut();
+  else {
+    renderAccountButton();
+    if (pages.profile && !document.getElementById("profile-page").hidden) showProfile();
+    if (parseAccount(event.newValue)?.mode === "google") watchGoogleSession();
+  }
+});
 
 document.getElementById("today-tab").addEventListener("click", () => navigate("#today"));
 document.getElementById("planner-tab").addEventListener("click", () => navigate("#timetable"));

@@ -488,6 +488,30 @@
         </section>
       </main>
     </div>
+    <div class="welcome" id="welcome" role="dialog" aria-modal="true" aria-labelledby="welcome-title" hidden>
+      <div class="welcome-inner">
+        <h1 class="welcome-title" id="welcome-title"><span class="brand-mark welcome-mark" aria-hidden="true">w</span><span class="welcome-word">WeekWise</span></h1>
+        <div class="welcome-grid" aria-hidden="true">
+          <span class="welcome-card" style="--col:1;--row:1;--i:0"></span>
+          <span class="welcome-card" style="--col:3;--row:1;--i:1"></span>
+          <span class="welcome-card" style="--col:2;--row:2;--i:2"></span>
+          <span class="welcome-card" style="--col:4;--row:2;--i:3"></span>
+          <span class="welcome-card" style="--col:5;--row:1;--i:4"></span>
+        </div>
+        <p class="welcome-tagline">Plan your week, classes and study.</p>
+        <div class="welcome-actions">
+          <div class="welcome-choice">
+            <button class="button button-primary welcome-button" id="welcome-google" type="button"><span class="google-g" aria-hidden="true">G</span>Sign in with Google</button>
+            <p class="welcome-note">Sign in to keep your account; sync between devices is coming.</p>
+          </div>
+          <div class="welcome-choice">
+            <button class="button button-secondary welcome-button" id="welcome-guest" type="button">Continue as guest</button>
+            <p class="welcome-note">Everything stays on this device.</p>
+          </div>
+          <p class="welcome-error" id="welcome-error" role="alert"></p>
+        </div>
+      </div>
+    </div>
     <div class="toast" id="toast" role="status"></div>
     <script src="vendor/katex/katex.min.js" defer></script>
     <script type="module" src="js/main.js"></script>
