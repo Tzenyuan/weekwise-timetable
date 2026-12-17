@@ -2,8 +2,9 @@
 // so guests never load it or send anything. Every function rejects with code "load-failed" when
 // Firebase can't be loaded (offline start); callers treat that as offline.
 import { loadFirebase } from "./auth.js";
+import { effectiveTime } from "./sync.js";
 
-const BATCH_LIMIT = 450; // Firestore allows 500 writes per batch
+const BATCH_LIMIT = 450; // Firestore allows 500 writes per batch (used by Delete account)
 let loading = null;
 
 function loadCloud() {
@@ -53,16 +54,32 @@ export async function listenUser(uid, onUser) {
   }, () => {});
 }
 
-// Upload documents ({ id, doc } from sync.docFor). Resolves only when the server has accepted them.
+// Upload documents ({ id, doc } from sync.docFor) in transactions, so an older copy never replaces a
+// newer one already in the cloud (edited or deleted later on another device, possibly not yet seen
+// here). Resolves to { superseded: [{ id, doc }] }: the newer cloud copies that were kept instead.
+// Rejects while offline (transactions need the server); the changes stay pending and retry later.
+const TRANSACTION_LIMIT = 200;
 export async function writeDocs(uid, docs) {
   const { db, fs } = await loadCloud();
-  for (let start = 0; start < docs.length; start += BATCH_LIMIT) {
-    const batch = fs.writeBatch(db);
-    for (const { id, doc } of docs.slice(start, start + BATCH_LIMIT)) {
-      batch.set(fs.doc(db, "users", uid, "items", id), { ...doc, updatedAt: fs.serverTimestamp() });
-    }
-    await batch.commit();
+  const superseded = [];
+  for (let start = 0; start < docs.length; start += TRANSACTION_LIMIT) {
+    const chunk = docs.slice(start, start + TRANSACTION_LIMIT);
+    const kept = await fs.runTransaction(db, async (transaction) => {
+      const refs = chunk.map(({ id }) => fs.doc(db, "users", uid, "items", id));
+      const current = await Promise.all(refs.map((ref) => transaction.get(ref)));
+      const newer = [];
+      chunk.forEach(({ id, doc }, i) => {
+        if (current[i].exists()) {
+          const existing = plain(current[i]);
+          if (effectiveTime(existing.doc) > effectiveTime(doc)) { newer.push(existing); return; }
+        }
+        transaction.set(refs[i], { ...doc, updatedAt: fs.serverTimestamp() });
+      });
+      return newer;
+    });
+    superseded.push(...kept);
   }
+  return { superseded };
 }
 
 // Everything in the account (first sign-in on a device). Creates the account document if missing.

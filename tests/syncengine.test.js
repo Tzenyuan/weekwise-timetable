@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createStore } from "../js/store.js";
 import { startSync } from "../js/syncengine.js";
+import { effectiveTime } from "../js/sync.js";
 
 const USER_KEY = "weekwise-data-v2-user-u1";
 const flush = () => new Promise((resolve) => setImmediate(resolve));
@@ -52,10 +53,18 @@ function fakeCloud(now) {
     },
     async writeDocs(uid, docs) {
       if (cloud.failWrites) throw Object.assign(new Error("unavailable"), { code: "unavailable" });
-      cloud.writes.push(docs);
-      const echoed = docs.map(({ id, doc }) => ({ id, doc: { ...doc, updatedAtMs: now().getTime() } }));
+      const superseded = [];
+      const written = [];
+      for (const { id, doc } of docs) {
+        const existing = cloud.docs.get(id);
+        if (existing && effectiveTime(existing) > Date.parse(doc.editedAt)) superseded.push({ id, doc: existing });
+        else written.push({ id, doc });
+      }
+      if (written.length) cloud.writes.push(written);
+      const echoed = written.map(({ id, doc }) => ({ id, doc: { ...doc, updatedAtMs: now().getTime() } }));
       for (const { id, doc } of echoed) cloud.docs.set(id, doc);
-      cloud.itemListener?.(echoed, { fromCache: false });
+      if (echoed.length) cloud.itemListener?.(echoed, { fromCache: false });
+      return { superseded };
     },
     push(id, doc) { // a change made on another device
       const full = { ...doc, updatedAtMs: now().getTime() };
@@ -139,14 +148,37 @@ test("remote doc from the listener appears in the store with source cloud", asyn
   assert.deepEqual(store.get().pendingSync, []);
 });
 
-test("pending local edit beats incoming remote", async () => {
+test("pending local edit beats an older incoming remote", async () => {
   const { store, cloud, timers, now } = await setup();
+  now.tick(5);
   store.update((d) => { d.notes.push({ id: "n1", title: "Mine", content: "" }); });
-  now.tick(1);
   cloud.push("notes_n1", { id: "n1", title: "Theirs", content: "", editedAt: "2026-12-17T10:00:01.000Z" });
   assert.equal(store.get().notes[0].title, "Mine");
   await timers.fire();
   assert.equal(cloud.docs.get("notes_n1").title, "Mine");
+});
+
+test("a remote tombstone beats a pending older edit through the listener", async () => {
+  const { store, cloud, timers, now } = await setup();
+  store.update((d) => { d.notes.push({ id: "n1", title: "Mine", content: "" }); });
+  now.tick(60);
+  cloud.push("notes_n1", { deletedAt: "2026-12-17T10:01:00.000Z", editedAt: "2026-12-17T10:01:00.000Z" });
+  assert.equal(store.get().notes.length, 0);
+  await timers.fire();
+  assert.equal(cloud.writes.length, 0);
+  assert.ok(cloud.docs.get("notes_n1").deletedAt);
+});
+
+test("an upload the cloud refuses as superseded takes the newer cloud copy", async () => {
+  const { store, cloud, timers, now } = await setup();
+  store.update((d) => { d.notes.push({ id: "n1", title: "Mine", content: "" }); });
+  // Deleted elsewhere later, but the listener has not delivered it yet.
+  cloud.docs.set("notes_n1", { deletedAt: "2026-12-17T10:01:00.000Z", editedAt: "2026-12-17T10:01:00.000Z", updatedAtMs: Date.parse("2026-12-17T10:01:00.000Z") });
+  now.tick(120);
+  await timers.fire();
+  assert.ok(cloud.docs.get("notes_n1").deletedAt);
+  assert.equal(store.get().notes.length, 0);
+  assert.deepEqual(store.get().pendingSync, []);
 });
 
 test("same-name course from another device is folded and the fold uploads", async () => {

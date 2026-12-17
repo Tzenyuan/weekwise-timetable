@@ -84,10 +84,41 @@ test("a delayed offline edit loses to a later delete even when uploaded after it
   assert.equal(out.notes.length, 0);
 });
 
-test("pending local edit beats incoming remote", () => {
+test("pending local edit beats an older incoming remote", () => {
+  const d = data({ notes: [note("n1", { title: "Local", updatedAt: T(9) })], pendingSync: ["notes/n1"] });
+  const out = mergeRemote(d, [remote("notes/n1", { ...note("n1"), title: "Remote" }, T(5))], { nowIso: NOW });
+  assert.equal(out.notes[0].title, "Local");
+  assert.deepEqual(out.pendingSync, ["notes/n1"]);
+});
+
+test("a newer remote copy beats a pending older edit and drops it from pending", () => {
   const d = data({ notes: [note("n1", { title: "Local", updatedAt: T(5) })], pendingSync: ["notes/n1"] });
   const out = mergeRemote(d, [remote("notes/n1", { ...note("n1"), title: "Remote" }, T(9))], { nowIso: NOW });
-  assert.equal(out.notes[0].title, "Local");
+  assert.equal(out.notes[0].title, "Remote");
+  assert.deepEqual(out.pendingSync, []);
+});
+
+test("a remote tombstone beats a pending older edit", () => {
+  // Edited offline Monday (14), deleted elsewhere Tuesday (15).
+  const d = data({ notes: [note("n1", { updatedAt: T(14) })], pendingSync: ["notes/n1"] });
+  const out = normalizeData(mergeRemote(d, [remote("notes/n1", { deletedAt: T(15) }, T(15))], { nowIso: NOW }));
+  assert.equal(out.notes.length, 0);
+  assert.deepEqual(out.pendingSync, []);
+});
+
+test("a pending future-clock edit adopts the server time when its own write is confirmed", () => {
+  const future = "2030-01-01T00:00:00.000Z";
+  const d = data({ notes: [note("n1", { updatedAt: future })], pendingSync: ["notes/n1"] });
+  const out = mergeRemote(d, [remote("notes/n1", note("n1"), future, NOW)], { nowIso: NOW });
+  assert.equal(out.notes[0].updatedAt, NOW);
+  assert.deepEqual(out.pendingSync, []);
+});
+
+test("a pending edit's own still-local echo (no server time) changes nothing", () => {
+  const d = data({ notes: [note("n1", { updatedAt: T(5) })], pendingSync: ["notes/n1"] });
+  const echo = { id: "notes_n1", doc: { ...note("n1"), editedAt: T(5), updatedAtMs: null } };
+  const out = mergeRemote(d, [echo], { nowIso: NOW });
+  assert.deepEqual(out.pendingSync, ["notes/n1"]);
 });
 
 test("remote semester replaces an older local one", () => {
@@ -218,4 +249,23 @@ test("a device with a future clock adopts the server-clamped time when its own u
   // and a later real edit from another device now wins
   const later = mergeRemote(out, [remote("notes/n1", { ...note("n1"), title: "Other" }, T(18))], { nowIso: NOW });
   assert.equal(later.notes[0].title, "Other");
+});
+
+test("first sign-in folds duplicate cloud courses instead of dropping their classes", () => {
+  const cloud = [
+    remote("courses/c1", { id: "c1", name: "Maths", createdAt: T(1) }, T(1)),
+    remote("courses/c2", { id: "c2", name: "maths", createdAt: T(2) }, T(2)),
+    remote("classes/k2", { id: "k2", courseId: "c2", day: 1, start: "09:00", end: "10:00" }, T(2)),
+  ];
+  const out = firstSignIn(data({}), cloud, "use-account", opts());
+  assert.deepEqual(out.courses.map((c) => c.id), ["c1"]);
+  assert.equal(out.classes.length, 1);
+  assert.equal(out.classes[0].courseId, "c1");
+  assert.deepEqual(out.pendingSync, ["classes/k2", "courses/c2"]);
+});
+
+test("a cloud doc with an unreadable edit time is skipped, not thrown", () => {
+  const bad = { id: "notes_n1", doc: { ...note("n1"), editedAt: "", updatedAtMs: null } };
+  assert.doesNotThrow(() => mergeRemote(data({}), [bad], { nowIso: NOW }));
+  assert.doesNotThrow(() => cloudToData([bad], { nowIso: NOW }));
 });

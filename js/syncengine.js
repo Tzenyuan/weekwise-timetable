@@ -50,10 +50,14 @@ export function startSync({
     const docs = data.pendingSync.map((key) => docFor(data, key)).filter(Boolean);
     inFlight = (async () => {
       try {
-        if (docs.length > 0) await cloud.writeDocs(uid, docs);
+        const result = docs.length > 0 ? await cloud.writeDocs(uid, docs) : null;
         if (stopped) return;
         offline = false;
-        store.confirmSynced(entries);
+        const superseded = result?.superseded ?? [];
+        const lost = new Set(superseded.map(({ id }) => id));
+        store.confirmSynced(entries.filter(({ key }) => !lost.has(key.replace("/", "_"))));
+        // The cloud already had a newer copy of these (edited or deleted later elsewhere): take it.
+        if (superseded.length > 0) receive(superseded);
       } catch (error) {
         offline = true;
         console.warn("WeekWise: upload failed; changes stay on this device and sync later.", error);

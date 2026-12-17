@@ -84,21 +84,29 @@ const usableDoc = ({ id, doc }) => {
 };
 const addPending = (data, keys) => { data.pendingSync = [...new Set([...(data.pendingSync ?? []), ...keys])].sort(); };
 
-// Live changes from the listener -> the device data. The later edit wins per key; a key still waiting
-// to upload keeps the device copy. Same-name courses are folded, and the fold's changes become pending.
+// Live changes from the listener -> the device data. The later edit wins per key, also over an edit
+// still waiting to upload (which is then dropped: the newer copy is already in the cloud). Our own
+// write coming back from the server takes the server's clamped time, so a clock that runs ahead can't
+// keep beating later edits. Same-name courses are folded, and the fold's changes become pending.
 export function mergeRemote(data, remoteDocs, { nowIso }) {
   const out = structuredClone(data);
   const pending = new Set(out.pendingSync ?? []);
   for (const entry of remoteDocs.filter(usableDoc)) {
     const key = keyOf(entry.id);
-    if (pending.has(key)) continue;
     const local = changeTime(out, key);
+    const localMs = timeMs(local);
     const remoteTime = effectiveTime(entry.doc);
-    // Newer elsewhere -> take it. Our own upload coming back clamped (this clock runs ahead) -> take the
-    // server's time, so this device's future stamp can't keep beating later edits.
-    const ownEcho = entry.doc.editedAt === local && remoteTime < timeMs(local);
-    if (remoteTime > timeMs(local) || ownEcho) applyDoc(out, key, entry.doc);
+    if (!Number.isFinite(remoteTime)) continue; // unreadable edit time: ignore the document
+    const ownConfirmedWrite = entry.doc.editedAt === local && typeof entry.doc.updatedAtMs === "number";
+    if (ownConfirmedWrite) {
+      if (remoteTime < localMs) applyDoc(out, key, entry.doc);
+      pending.delete(key);
+    } else if (remoteTime > localMs) {
+      applyDoc(out, key, entry.doc);
+      pending.delete(key);
+    }
   }
+  out.pendingSync = [...pending].sort();
   const folded = foldCourses(out, nowIso);
   addPending(folded.data, folded.changedKeys);
   return folded.data;
@@ -146,26 +154,29 @@ export function firstSignInCase({ guestHasData, cloudHasData, guestClaimed }) {
   return cloudHasData ? "download" : "empty";
 }
 
-// Every cloud document -> device data, plus the keys whose edit time was only a conversion stamp.
+// Every cloud document -> device data, plus the keys whose edit time was only a conversion stamp and
+// the keys changed by folding same-name courses (folded before normalising, which would drop one).
 export function cloudToData(remoteDocs, { nowIso }) {
   const data = emptyData();
   const migratedKeys = new Set();
   for (const entry of remoteDocs.filter(usableDoc)) {
+    if (!Number.isFinite(effectiveTime(entry.doc))) continue;
     const key = keyOf(entry.id);
     applyDoc(data, key, entry.doc);
     if (entry.doc.migrated === true && !entry.doc.deletedAt) migratedKeys.add(key);
   }
-  return { data: normalizeData(data, { now: () => new Date(nowIso) }), migratedKeys };
+  const folded = foldCourses(data, nowIso);
+  return { data: normalizeData(folded.data, { now: () => new Date(nowIso) }), migratedKeys, foldedKeys: folded.changedKeys };
 }
 
 // Build the account's device copy on first sign-in. choice: "merge" | "use-account" | "use-device"
 // ("download" is use-account, "upload" is use-device with an empty cloud). Keys to upload are in pendingSync.
 export function firstSignIn(device, cloudDocs, choice, { newId, nowIso }) {
-  const { data: cloud, migratedKeys } = cloudToData(cloudDocs, { nowIso });
+  const { data: cloud, migratedKeys, foldedKeys } = cloudToData(cloudDocs, { nowIso });
   const finish = (data) => normalizeData(data, { now: () => new Date(nowIso) });
 
   if (choice === "use-account") {
-    return finish({ ...cloud, pendingSync: [] });
+    return finish({ ...cloud, pendingSync: [...foldedKeys].sort() });
   }
 
   if (choice === "use-device") {
@@ -189,7 +200,7 @@ export function firstSignIn(device, cloudDocs, choice, { newId, nowIso }) {
   // Merge both: nothing is dropped. Identical copies become one; two real edits -> the later wins;
   // when either side only has the conversion stamp nobody knows which is newer, so both are kept.
   const out = { ...structuredClone(cloud), openNoteId: device.openNoteId, lastFocusCourseId: device.lastFocusCourseId, pendingSync: [] };
-  const pending = [];
+  const pending = [...foldedKeys];
   const deviceReal = (stamp) => !device.migratedAt || stamp !== device.migratedAt;
   for (const type of SYNC_TYPES) {
     for (const item of device[type]) {
