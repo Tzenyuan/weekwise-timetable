@@ -403,6 +403,42 @@ export function migrateV1(readKey, { newId = defaultNewId, now = () => new Date(
   return clean;
 }
 
+// What changed between two versions of the data: each changed or new item (ignoring its own
+// updatedAt), each removed item, and the semester. Keys are "<type>/<id>" and "settings/semester".
+const bare = (item) => JSON.stringify({ ...item, updatedAt: undefined });
+function stampChanges(before, after, stamp) {
+  const changed = [];
+  for (const type of SYNC_TYPES) {
+    const old = new Map(before[type].map((item) => [item.id, item]));
+    for (const item of after[type]) {
+      const prev = old.get(item.id);
+      old.delete(item.id);
+      if (prev && bare(prev) === bare(item)) { item.updatedAt = prev.updatedAt; continue; }
+      item.updatedAt = stamp;
+      delete after.deleted[`${type}/${item.id}`];
+      changed.push(`${type}/${item.id}`);
+    }
+    for (const id of old.keys()) {
+      after.deleted[`${type}/${id}`] = stamp;
+      changed.push(`${type}/${id}`);
+    }
+  }
+  if (bare(before.semester ?? {}) !== bare(after.semester ?? {})) {
+    if (after.semester) after.semester.updatedAt = stamp;
+    changed.push("settings/semester");
+  }
+  return changed;
+}
+
+// The time a synced key was last changed: its item's updatedAt, its tombstone, or the semester's.
+export function changeTime(data, key) {
+  if (key === "settings/semester") return data.semester?.updatedAt ?? null;
+  const [type, ...rest] = key.split("/");
+  const id = rest.join("/");
+  const item = SYNC_TYPES.includes(type) ? data[type].find((i) => i.id === id) : null;
+  return item ? item.updatedAt : data.deleted[key] ?? null;
+}
+
 export function createStore({
   storage,
   now = () => new Date(),
@@ -411,9 +447,13 @@ export function createStore({
   onOldVersion = () => {},
   onNewerVersion = () => {}, // the saved data came from a newer WeekWise: the store is now read-only
   legacySemester = () => null, // the old weekwise-semester-v1 setting, copied in by the version 4 migration
+  key: startKey = DATA_KEY, // the guest copy, or an account's copy (weekwise-data-v2-user-<uid>)
+  trackPending = false, // remember changed items until sync confirms their upload
 } = {}) {
   const listeners = new Set();
   let readOnly = false;
+  let key = startKey;
+  let tracking = trackPending;
 
   // Parsed saved data -> state. Data from a newer version is shown but never written over.
   function fromSaved(parsed) {
@@ -430,20 +470,21 @@ export function createStore({
     try { legacy = legacySemester(); } catch { legacy = null; }
     return migrateToV4(data, { now, legacySemester: legacy });
   }
-  function trySave(data) {
-    try { storage.setItem(DATA_KEY, JSON.stringify(data)); } catch { /* retried on the next update */ }
+  function save(data) {
+    try { storage.setItem(key, JSON.stringify(data)); return true; } catch { return false; }
   }
 
   function load() {
     let raw = null;
     try {
-      raw = storage.getItem(DATA_KEY);
+      raw = storage.getItem(key);
     } catch {
       return emptyData();
     }
     if (raw === null || raw === undefined) {
-      const converted = toV4(migrateV1((key) => storage.getItem(key), { newId, now, markdownToHtml }));
-      trySave(converted); // if not saved, the converted data still works in memory
+      if (key !== DATA_KEY) return emptyData(); // a new account copy starts empty; old keys are guest data
+      const converted = toV4(migrateV1((k) => storage.getItem(k), { newId, now, markdownToHtml }));
+      save(converted); // if not saved, the converted data still works in memory
       return converted;
     }
     let parsed;
@@ -452,14 +493,14 @@ export function createStore({
     } catch {
       // Keep a copy of the unreadable text before anything overwrites it.
       try {
-        storage.setItem(`${DATA_KEY}-corrupt-${now().getTime()}`, raw);
+        storage.setItem(`${key}-corrupt-${now().getTime()}`, raw);
       } catch {
         // Could not back it up (storage full); carry on with empty data as before.
       }
       return emptyData();
     }
     const loaded = fromSaved(parsed);
-    if (needsV4(parsed)) trySave(loaded);
+    if (needsV4(parsed)) save(loaded);
     return loaded;
   }
 
@@ -472,20 +513,54 @@ export function createStore({
   return {
     get: () => structuredClone(state),
     isReadOnly: () => readOnly,
+    currentKey: () => key,
+
+    hasSaved(otherKey) {
+      try { return storage.getItem(otherKey) != null; } catch { return false; }
+    },
 
     update(mutator) {
       if (readOnly) return false;
       const draft = structuredClone(state);
       mutator(draft, { newId, now });
-      state = normalizeData(draft, { now });
-      let saved = true;
-      try {
-        storage.setItem(DATA_KEY, JSON.stringify(state));
-      } catch {
-        saved = false;
-      }
+      // An item the person has here is wanted, whatever older tombstone it has.
+      for (const type of SYNC_TYPES) for (const item of listOf(draft, type)) delete draft.deleted?.[`${type}/${item.id}`];
+      const next = normalizeData(draft, { now });
+      const changed = stampChanges(state, next, now().toISOString());
+      if (tracking) next.pendingSync = [...new Set([...next.pendingSync, ...changed])].sort();
+      state = next;
+      const saved = save(state);
       notify(saved ? { source: "local" } : { source: "local", saveFailed: true });
       return saved;
+    },
+
+    // A change that came from the cloud: kept as given (no new edit times, nothing to upload).
+    applyRemote(mutator) {
+      if (readOnly) return false;
+      const draft = structuredClone(state);
+      mutator(draft, { newId, now });
+      state = normalizeData(draft, { now });
+      const saved = save(state);
+      notify(saved ? { source: "cloud" } : { source: "cloud", saveFailed: true });
+      return saved;
+    },
+
+    // Uploads the cloud accepted. A key edited again since that upload stays pending.
+    confirmSynced(entries) {
+      if (readOnly) return;
+      const done = new Set(entries.filter((e) => changeTime(state, e.key) === e.updatedAt).map((e) => e.key));
+      if (done.size === 0) return;
+      state = { ...state, pendingSync: state.pendingSync.filter((k) => !done.has(k)) };
+      save(state);
+    },
+
+    // Use another copy (guest <-> an account). Screens redraw from the "switch" notice.
+    switchTo(nextKey, { trackPending: nextTracking = false } = {}) {
+      key = nextKey;
+      tracking = nextTracking;
+      readOnly = false;
+      state = load();
+      notify({ source: "switch" });
     },
 
     subscribe(listener) {
@@ -493,15 +568,15 @@ export function createStore({
       return () => listeners.delete(listener);
     },
 
-    handleStorageEvent({ key, newValue } = {}) {
-      if (key === DATA_KEY) {
+    handleStorageEvent({ key: changedKey, newValue } = {}) {
+      if (changedKey === key) {
         try {
           state = newValue == null ? emptyData() : fromSaved(JSON.parse(newValue));
         } catch {
           state = emptyData();
         }
         notify({ source: "other-tab" });
-      } else if (Object.values(V1_KEYS).includes(key)) {
+      } else if (Object.values(V1_KEYS).includes(changedKey)) {
         onOldVersion();
       }
     },

@@ -653,3 +653,142 @@ test("store loading version 3 data migrates once and saves version 4", () => {
   assert.equal(storage.getItem("weekwise-semester-v1"), legacy);
   assert.equal(store.get().migratedAt, T(17));
 });
+
+// ---- Change tracking and key switching ----
+const USER_KEY = "weekwise-data-v2-user-u1";
+function clock(start) {
+  let ms = Date.parse(start);
+  const now = () => new Date(ms);
+  now.tick = (minutesLater = 1) => { ms += minutesLater * 60000; };
+  return now;
+}
+function twoNotes(now, opts = {}) {
+  const store = createStore({ storage: fakeStorage(), now, newId: seq(), ...opts });
+  store.update((d) => { d.notes.push({ id: "n1", title: "A", content: "" }, { id: "n2", title: "B", content: "" }); });
+  return store;
+}
+
+test("update stamps only the changed item", () => {
+  const now = clock(T(10));
+  const store = twoNotes(now);
+  now.tick();
+  store.update((d) => { d.notes[0].content = "edited"; });
+  const [n1, n2] = store.get().notes;
+  assert.equal(n1.updatedAt, "2026-12-10T00:01:00.000Z");
+  assert.equal(n2.updatedAt, T(10));
+});
+
+test("update leaves a tombstone for a deleted item", () => {
+  const now = clock(T(10));
+  const store = twoNotes(now);
+  now.tick();
+  store.update((d) => { d.notes = d.notes.filter((n) => n.id !== "n1"); });
+  assert.equal(store.get().deleted["notes/n1"], "2026-12-10T00:01:00.000Z");
+});
+
+test("re-adding a deleted item clears its tombstone", () => {
+  const now = clock(T(10));
+  const store = twoNotes(now);
+  const n1 = store.get().notes[0];
+  now.tick();
+  store.update((d) => { d.notes = d.notes.filter((n) => n.id !== "n1"); });
+  now.tick();
+  store.update((d) => { d.notes.push(n1); });
+  assert.equal(store.get().notes.length, 2);
+  assert.equal(store.get().deleted["notes/n1"], undefined);
+});
+
+test("deleteCourse stamps the unassigned todo", () => {
+  const now = clock(T(10));
+  const store = createStore({ storage: fakeStorage(), now, newId: seq() });
+  store.update((d) => {
+    addCourse(d, { name: "Maths" }, { id: "c1", now: now() });
+    d.classes.push({ id: "k1", courseId: "c1", day: 1, start: "09:00", end: "10:00" });
+    d.todos.push({ id: "t1", title: "HW", courseId: "c1" });
+  });
+  now.tick();
+  store.update((d) => { deleteCourse(d, "c1"); });
+  const data = store.get();
+  assert.equal(data.todos[0].courseId, null);
+  assert.equal(data.todos[0].updatedAt, "2026-12-10T00:01:00.000Z");
+  assert.equal(data.deleted["courses/c1"], "2026-12-10T00:01:00.000Z");
+  assert.equal(data.deleted["classes/k1"], "2026-12-10T00:01:00.000Z");
+});
+
+test("update stamps a changed semester", () => {
+  const now = clock(T(10));
+  const store = createStore({ storage: fakeStorage(), now, trackPending: true });
+  store.update((d) => { setSemester(d, { start: "2026-09-07", weeks: 14 }); });
+  assert.equal(store.get().semester.updatedAt, T(10));
+  assert.deepEqual(store.get().pendingSync, ["settings/semester"]);
+});
+
+test("update tracks pending keys only when trackPending is on", () => {
+  const now = clock(T(10));
+  assert.deepEqual(twoNotes(now).get().pendingSync, []);
+  assert.deepEqual(twoNotes(now, { trackPending: true }).get().pendingSync, ["notes/n1", "notes/n2"]);
+});
+
+test("applyRemote neither stamps nor marks pending", () => {
+  const now = clock(T(10));
+  const store = createStore({ storage: fakeStorage(), now, trackPending: true });
+  const seen = [];
+  store.subscribe((d, meta) => seen.push(meta.source));
+  store.applyRemote((d) => { d.notes.push({ id: "r1", title: "Remote", content: "", updatedAt: T(5) }); });
+  assert.equal(store.get().notes[0].updatedAt, T(5));
+  assert.deepEqual(store.get().pendingSync, []);
+  assert.deepEqual(seen, ["cloud"]);
+});
+
+test("confirmSynced clears a key whose time still matches", () => {
+  const now = clock(T(10));
+  const store = twoNotes(now, { trackPending: true });
+  store.confirmSynced([{ key: "notes/n1", updatedAt: T(10) }]);
+  assert.deepEqual(store.get().pendingSync, ["notes/n2"]);
+});
+
+test("confirmSynced keeps a newer edit pending", () => {
+  const now = clock(T(10));
+  const store = twoNotes(now, { trackPending: true });
+  now.tick();
+  store.update((d) => { d.notes[0].content = "newer"; });
+  store.confirmSynced([{ key: "notes/n1", updatedAt: T(10) }]);
+  assert.ok(store.get().pendingSync.includes("notes/n1"));
+});
+
+test("confirmSynced clears a confirmed tombstone", () => {
+  const now = clock(T(10));
+  const store = twoNotes(now, { trackPending: true });
+  store.update((d) => { d.notes = []; });
+  store.confirmSynced([{ key: "notes/n1", updatedAt: T(10) }, { key: "notes/n2", updatedAt: T(10) }]);
+  assert.deepEqual(store.get().pendingSync, []);
+});
+
+test("switchTo isolates keys", () => {
+  const storage = fakeStorage();
+  const store = createStore({ storage, now: clock(T(10)) });
+  store.update((d) => { d.notes.push({ id: "g1", title: "Guest", content: "" }); });
+  const seen = [];
+  store.subscribe((d, meta) => seen.push(meta.source));
+  assert.equal(store.hasSaved(USER_KEY), false);
+  store.switchTo(USER_KEY, { trackPending: true });
+  assert.equal(store.currentKey(), USER_KEY);
+  assert.deepEqual(store.get().notes, []);
+  store.update((d) => { d.notes.push({ id: "u1", title: "Mine", content: "" }); });
+  assert.deepEqual(store.get().pendingSync, ["notes/u1"]);
+  assert.equal(store.hasSaved(USER_KEY), true);
+  store.handleStorageEvent({ key: DATA_KEY, newValue: JSON.stringify(emptyData()) });
+  assert.equal(store.get().notes[0].id, "u1");
+  store.switchTo(DATA_KEY, { trackPending: false });
+  assert.equal(store.get().notes[0].id, "g1");
+  assert.deepEqual(JSON.parse(storage.getItem(DATA_KEY)).pendingSync, []);
+  assert.deepEqual(seen, ["switch", "local", "switch"]);
+});
+
+test("an account key never runs the version 1 conversion", () => {
+  const storage = fakeStorage(v1Fixture());
+  const store = createStore({ storage });
+  assert.ok(store.get().courses.length > 0);
+  store.switchTo(USER_KEY, { trackPending: true });
+  assert.deepEqual(store.get().courses, []);
+});
