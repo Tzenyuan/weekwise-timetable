@@ -1,7 +1,13 @@
-// Account preference rules with no DOM and no storage: guest or Google, and which screen opens first.
-// Signing in does not touch WeekWise data; this only records who is using this device.
+// Account preference rules with no DOM and no storage: guest or Google, which screen opens first,
+// where each account's device copy lives, and the sync status wording.
+import { DATA_KEY } from "./store.js";
+import { formatTime, dateOrdinal } from "./ui.js";
 
 export const ACCOUNT_KEY = "weekwise-account-v1";
+// Holds the uid of the account that took this device's guest data in; it is offered to no other account.
+export const GUEST_CLAIM_KEY = "weekwise-guest-claimed-v1";
+
+export const accountDataKey = (uid) => `${DATA_KEY}-user-${uid}`;
 
 const DATA_LISTS = ["courses", "classes", "exams", "todos", "notes", "focusSessions"];
 const text = value => (typeof value === "string" ? value : "");
@@ -13,7 +19,7 @@ export function parseAccount(raw) {
   try { value = JSON.parse(raw); } catch { return null; }
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   if (value.mode === "guest") return { mode: "guest" };
-  if (value.mode === "google") return { mode: "google", name: text(value.name), email: text(value.email), photoURL: text(value.photoURL) };
+  if (value.mode === "google") return { mode: "google", uid: text(value.uid), name: text(value.name), email: text(value.email), photoURL: text(value.photoURL) };
   return null;
 }
 
@@ -22,8 +28,9 @@ export function guestAccount() {
 }
 
 // A Firebase user (or anything with these fields) -> saved preference text. Cached so the header works offline.
-export function googleAccount({ displayName, email, photoURL } = {}) {
-  return JSON.stringify({ mode: "google", name: text(displayName), email: text(email), photoURL: text(photoURL) });
+// uid "" marks a device signed in before sync existed; it is linked on the next start.
+export function googleAccount({ uid, displayName, email, photoURL } = {}) {
+  return JSON.stringify({ mode: "google", uid: text(uid), name: text(displayName), email: text(email), photoURL: text(photoURL) });
 }
 
 // The welcome page is only for a device with no choice made and no WeekWise data yet.
@@ -49,4 +56,20 @@ export function avatarFor(account) {
 export function accountChange({ account, welcomeVisible }) {
   if (account === null) return welcomeVisible ? "none" : "show-welcome";
   return welcomeVisible ? "leave-welcome" : "refresh";
+}
+
+const STATUS_LABELS = { synced: "Synced", syncing: "Syncing…", offline: "Offline — changes will sync" };
+export const syncStatusLabel = (state) => STATUS_LABELS[state] ?? STATUS_LABELS.syncing;
+
+export function lastSyncedLabel(ms, nowMs) {
+  if (typeof ms !== "number") return "Not synced yet";
+  const ago = nowMs - ms;
+  if (ago < 60000) return "Last synced just now";
+  if (ago < 3600000) return `Last synced ${Math.floor(ago / 60000)} min ago`;
+  const then = new Date(ms);
+  if (dateOrdinal(then) === dateOrdinal(new Date(nowMs))) {
+    const hhmm = `${String(then.getHours()).padStart(2, "0")}:${String(then.getMinutes()).padStart(2, "0")}`;
+    return `Last synced at ${formatTime(hhmm)}`;
+  }
+  return `Last synced on ${new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(then)}`;
 }
