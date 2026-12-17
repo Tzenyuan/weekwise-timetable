@@ -1,0 +1,122 @@
+// Profile page and the header account button. Rendering and input only; the numbers come from
+// selectors.js and the account rules from account.js. All user text goes in through textContent.
+import { profileStats } from "./selectors.js";
+import { ACCOUNT_KEY, parseAccount, googleAccount, avatarFor } from "./account.js";
+import { signInWithGoogle, signOutGoogle } from "./auth.js";
+import { signInErrorMessage } from "./autherrors.js";
+
+let ctx = null;
+let onSignedOut = () => {};
+const el = id => document.getElementById(id);
+
+const currentAccount = () => parseAccount(ctx.readPreference(ACCOUNT_KEY));
+
+function fillAvatar(node, account) {
+  const { photo, initial } = avatarFor(account);
+  node.replaceChildren();
+  if (photo) {
+    const img = document.createElement("img");
+    img.src = photo;
+    img.alt = "";
+    img.referrerPolicy = "no-referrer";
+    // A photo that fails to load falls back to the initial.
+    img.addEventListener("error", () => { node.replaceChildren(); node.textContent = initial; });
+    node.append(img);
+  } else {
+    node.textContent = initial;
+  }
+}
+
+function hoursAndMinutes(total) {
+  const h = Math.floor(total / 60), m = total % 60;
+  return h ? (m ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
+}
+
+function examLabel(next) {
+  if (!next) return "No exams coming up";
+  const when = next.daysAway === 0 ? "today" : next.daysAway === 1 ? "tomorrow" : `in ${next.daysAway} days`;
+  return `${next.name || "Exam"} — ${when}`;
+}
+
+export function renderAccountButton() {
+  const button = el("account-button");
+  const account = currentAccount();
+  if (account?.mode === "google") {
+    button.classList.remove("is-guest");
+    button.setAttribute("aria-label", "Your profile");
+    fillAvatar(button, account);
+  } else {
+    button.classList.add("is-guest");
+    button.setAttribute("aria-label", "Sign in or view your profile");
+    button.replaceChildren();
+    button.textContent = "Sign in";
+  }
+}
+
+export function showProfile() {
+  const account = currentAccount();
+  const signedIn = account?.mode === "google";
+  fillAvatar(el("profile-avatar"), signedIn ? account : { mode: "guest" });
+  el("profile-name").textContent = signedIn ? (account.name || account.email || "Google account") : "Guest";
+  el("profile-email").textContent = signedIn ? account.email : "";
+  el("profile-email").hidden = !signedIn || !account.email;
+  el("profile-mode").textContent = signedIn ? "Signed in with Google" : "Guest — your data stays on this device";
+  el("profile-sign-in").hidden = signedIn;
+  el("profile-sign-out").hidden = !signedIn;
+
+  const s = profileStats(ctx.store.get(), new Date());
+  const rows = [
+    ["Courses", String(s.courses)],
+    ["Classes per week", String(s.classesPerWeek)],
+    ["To-dos done", String(s.todosDone)],
+    ["To-dos open", String(s.todosOpen)],
+    ["Notes", String(s.notes)],
+    ["Focus this week", hoursAndMinutes(s.focusWeekMinutes)],
+    ["Focus in total", hoursAndMinutes(s.focusTotalMinutes)],
+    ["Next exam", examLabel(s.nextExam)]
+  ];
+  el("profile-stats").replaceChildren(...rows.map(([label, value]) => {
+    const row = document.createElement("div");
+    row.className = "profile-stat";
+    const dt = document.createElement("dt");
+    dt.textContent = label;
+    const dd = document.createElement("dd");
+    dd.textContent = value;
+    row.append(dt, dd);
+    return row;
+  }));
+}
+
+const profileVisible = () => !el("profile-page").hidden;
+
+export function init(context, { onSignedOut: signedOut } = {}) {
+  ctx = context;
+  if (signedOut) onSignedOut = signedOut;
+  el("account-button").addEventListener("click", () => ctx.navigate("#profile"));
+
+  el("profile-sign-in").addEventListener("click", async () => {
+    const button = el("profile-sign-in");
+    button.disabled = true;
+    try {
+      const user = await signInWithGoogle();
+      ctx.savePreference(ACCOUNT_KEY, googleAccount(user));
+      renderAccountButton();
+      showProfile();
+    } catch (error) {
+      ctx.showToast(signInErrorMessage(error?.code));
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  el("profile-sign-out").addEventListener("click", async () => {
+    if (!window.confirm("Sign out of WeekWise? Your data stays on this device.")) return;
+    await signOutGoogle();
+    ctx.removePreference(ACCOUNT_KEY);
+    renderAccountButton();
+    onSignedOut();
+  });
+
+  ctx.store.subscribe(() => { if (profileVisible()) showProfile(); });
+  renderAccountButton();
+}

@@ -25,7 +25,7 @@
               </optgroup>
             </select>
           </div>
-          <div class="avatar" aria-label="Your profile">A</div>
+          <button class="avatar account-button" id="account-button" type="button" aria-label="Your profile"></button>
         </div>
       </header>
 
@@ -456,6 +456,35 @@
               <p class="notes-privacy"><span aria-hidden="true">✦</span> Your notes stay in this browser unless you download them.</p>
             </div>
           </section>
+        </section>
+        <section class="app-page" id="profile-page" aria-labelledby="profile-title" hidden>
+          <div class="hero">
+            <div>
+              <p class="eyebrow">Your account</p>
+              <h1 id="profile-title">Profile</h1>
+            </div>
+          </div>
+          <div class="course-dash profile-dash">
+            <section class="dash-box profile-account" aria-labelledby="profile-account-heading">
+              <h2 id="profile-account-heading">Account</h2>
+              <div class="profile-who">
+                <span class="avatar profile-avatar" id="profile-avatar" aria-hidden="true"></span>
+                <div class="profile-who-text">
+                  <p class="profile-name" id="profile-name"></p>
+                  <p class="profile-email" id="profile-email"></p>
+                  <p class="profile-mode" id="profile-mode"></p>
+                </div>
+              </div>
+              <div class="course-form-actions">
+                <button class="button button-primary" id="profile-sign-in" type="button" hidden><span class="google-g" aria-hidden="true">G</span>Sign in with Google</button>
+                <button class="button button-secondary" id="profile-sign-out" type="button" hidden>Sign out</button>
+              </div>
+            </section>
+            <section class="dash-box" aria-labelledby="profile-stats-heading">
+              <h2 id="profile-stats-heading">Your WeekWise</h2>
+              <dl class="profile-stats" id="profile-stats"></dl>
+            </section>
+          </div>
         </section>
       </main>
     </div>

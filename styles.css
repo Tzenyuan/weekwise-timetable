@@ -986,3 +986,23 @@ body {
   .course-card { border: 1px solid #999; box-shadow: none; transform: none; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .course-card::before { border-right: 0; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
+
+/* account button and profile page */
+.account-button { padding: 0; cursor: pointer; overflow: hidden; transition: transform .12s, box-shadow .12s; }
+.account-button:hover { transform: translate(-1px, -1px); box-shadow: var(--sh); }
+.account-button.is-guest { width: auto; padding: 0 12px; font-size: 13px; font-weight: 800; white-space: nowrap; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.profile-who { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; }
+.profile-avatar { width: 64px; height: 64px; flex: none; font-size: 26px; overflow: hidden; }
+.profile-who-text { min-width: 0; }
+.profile-who-text p { margin: 0; overflow-wrap: anywhere; }
+.profile-name { font-size: 20px; font-weight: 900; }
+.profile-email { color: var(--muted); }
+.profile-mode { margin-top: 6px !important; font-size: 13px; font-weight: 700; }
+.profile-stats { display: grid; margin: 0; }
+.profile-stat { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: var(--bw-sm) solid var(--grid-line); }
+.profile-stat:first-child { border-top: 0; }
+.profile-stat dt { font-weight: 700; }
+.profile-stat dd { margin: 0; font-weight: 900; text-align: right; overflow-wrap: anywhere; }
+.google-g { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 8px; border: var(--bw-sm) solid var(--line); background: var(--paper); color: var(--ink); font-weight: 900; font-size: 13px; }
+.profile-dash [hidden] { display: none !important; }

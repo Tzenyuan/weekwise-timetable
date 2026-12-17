@@ -6,6 +6,7 @@ import { init as initCourses, showCourses } from "./courses.js";
 import { init as initToday, showToday } from "./today.js";
 import { createStore } from "./store.js";
 import { markdownToSafeHtml } from "./editor.js";
+import { init as initProfile, showProfile } from "./profile.js";
 
 const themeStorageKey = "weekwise-theme-v1";
 const themes = ["mint", "lemon", "shu", "sumi", "yoru"];
@@ -42,6 +43,10 @@ function hideToast() {
   toast.classList.remove("visible", "has-action");
   toast.replaceChildren();
 }
+function removePreference(key) {
+  try { localStorage.removeItem(key); }
+  catch (storageError) { console.error("Could not remove saved preference.", storageError); }
+}
 function setSaveStatus(state, label) {
   autoSaveStatus.dataset.state = state;
   autoSaveLabel.textContent = label;
@@ -66,9 +71,10 @@ const pages = {
   planner: ["planner-page", "planner-tab", "#timetable"],
   courses: ["courses-page", "courses-tab", "#courses"],
   study: ["study-page", "study-tab", "#study-hub"],
-  notes: ["notes-page", "notes-tab", "#notes"]
+  notes: ["notes-page", "notes-tab", "#notes"],
+  profile: ["profile-page", null, "#profile"] // reached from the header account button, not a tab
 };
-const pagesByHash = { "#today": "today", "#timetable": "planner", "#study-hub": "study", "#notes": "notes", "#courses": "courses" };
+const pagesByHash = { "#today": "today", "#timetable": "planner", "#study-hub": "study", "#notes": "notes", "#courses": "courses", "#profile": "profile" };
 
 // "#courses/<id>" opens a course page; anything unknown falls back to Today.
 function parseHash(hash) {
@@ -85,9 +91,10 @@ function showPage(page, courseId = null) {
   const selectedPage = pages[page] ? page : "today";
   Object.entries(pages).forEach(([name, [pageId, tabId]]) => {
     document.getElementById(pageId).hidden = name !== selectedPage;
-    document.getElementById(tabId).setAttribute("aria-selected", String(name === selectedPage));
+    if (tabId) document.getElementById(tabId).setAttribute("aria-selected", String(name === selectedPage));
   });
   if (selectedPage === "today") showToday();
+  if (selectedPage === "profile") showProfile();
   let nextHash = pages[selectedPage][2];
   if (selectedPage === "courses" && showCourses(courseId)) nextHash = `#courses/${encodeURIComponent(courseId)}`;
   if (window.location.hash !== nextHash) window.history.replaceState(null, "", nextHash);
@@ -125,7 +132,7 @@ store.subscribe((data, meta) => {
 });
 window.addEventListener("storage", event => store.handleStorageEvent({ key: event.key, newValue: event.newValue }));
 
-const context = { store, showToast, setSaveStatus, readPreference, savePreference, navigate };
+const context = { store, showToast, setSaveStatus, readPreference, savePreference, removePreference, navigate };
 
 const savedTheme = themeFrom(readPreference(themeStorageKey));
 if (savedTheme) {
@@ -153,6 +160,7 @@ initStudy(context);
 initNotes(context);
 initCourses(context);
 initToday(context);
+initProfile(context, { onSignedOut: () => navigate("#today") });
 
 document.getElementById("today-tab").addEventListener("click", () => navigate("#today"));
 document.getElementById("planner-tab").addEventListener("click", () => navigate("#timetable"));
