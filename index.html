@@ -473,11 +473,14 @@
                   <p class="profile-name" id="profile-name"></p>
                   <p class="profile-email" id="profile-email"></p>
                   <p class="profile-mode" id="profile-mode"></p>
+                  <p class="profile-synced" id="profile-last-synced" hidden></p>
                 </div>
               </div>
               <div class="course-form-actions">
                 <button class="button button-primary" id="profile-sign-in" type="button" hidden><span class="google-g" aria-hidden="true">G</span>Sign in with Google</button>
+                <button class="button button-secondary" id="profile-sync-now" type="button" hidden>Sync now</button>
                 <button class="button button-secondary" id="profile-sign-out" type="button" hidden>Sign out</button>
+                <button class="button button-secondary profile-delete" id="profile-delete-account" type="button" hidden>Delete account</button>
               </div>
             </section>
             <section class="dash-box" aria-labelledby="profile-stats-heading">
@@ -488,6 +491,26 @@
         </section>
       </main>
     </div>
+    <dialog class="app-dialog" id="sync-choice" aria-labelledby="sync-choice-title">
+      <h2 id="sync-choice-title">This device has WeekWise data</h2>
+      <p>Your account already has WeekWise data too. What should happen?</p>
+      <div class="app-dialog-actions">
+        <button class="button button-primary" type="button" data-choice="merge">Merge both (recommended)</button>
+        <button class="button button-secondary" type="button" data-choice="use-account">Use account data</button>
+        <button class="button button-secondary" type="button" data-choice="use-device">Use this device's data</button>
+      </div>
+    </dialog>
+    <dialog class="app-dialog" id="delete-account-dialog" aria-labelledby="delete-account-title">
+      <form method="dialog">
+        <h2 id="delete-account-title">Delete your account?</h2>
+        <p>Your WeekWise data in the cloud and your Google sign-in for WeekWise. This device's copy stays unless you also tick 'Remove it from this device'.</p>
+        <label class="app-dialog-check"><input type="checkbox" id="delete-account-local"> Remove it from this device</label>
+        <div class="app-dialog-actions">
+          <button class="button button-secondary" value="cancel">Cancel</button>
+          <button class="button button-primary profile-delete" value="delete">Delete account</button>
+        </div>
+      </form>
+    </dialog>
     <div class="welcome" id="welcome" role="dialog" aria-modal="true" aria-labelledby="welcome-title" hidden>
       <div class="welcome-inner">
         <h1 class="welcome-title" id="welcome-title"><span class="brand-mark welcome-mark" aria-hidden="true">w</span><span class="welcome-word">WeekWise</span></h1>
@@ -502,7 +525,7 @@
         <div class="welcome-actions">
           <div class="welcome-choice">
             <button class="button button-primary welcome-button" id="welcome-google" type="button"><span class="google-g" aria-hidden="true">G</span>Sign in with Google</button>
-            <p class="welcome-note">Sign in to keep your account; sync between devices is coming.</p>
+            <p class="welcome-note">Your timetable, notes and study sync across your devices.</p>
           </div>
           <div class="welcome-choice">
             <button class="button button-secondary welcome-button" id="welcome-guest" type="button">Continue as guest</button>

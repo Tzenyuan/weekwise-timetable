@@ -124,6 +124,8 @@ button { cursor: pointer; }
 .auto-save { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .auto-save-dot { width: 10px; height: 10px; border: var(--bw-sm) solid var(--line); background: var(--accent); }
 .auto-save[data-state="error"] .auto-save-dot { background: var(--danger); }
+.auto-save[data-state="syncing"] .auto-save-dot { background: var(--pop); animation: pulse 1s infinite; }
+.auto-save[data-state="offline"] .auto-save-dot { background: var(--paper); }
 .theme-picker { display: flex; align-items: center; gap: 8px; }
 .theme-picker label { font-size: 12px; font-weight: 700; }
 .avatar {
@@ -1043,3 +1045,15 @@ body {
   .account-button.is-guest .account-label { display: none; }
   .account-button.is-guest .account-icon { display: block; }
 }
+
+/* Sync: profile line, first sign-in choice and delete account dialogs */
+.profile-synced { margin: 4px 0 0; font-size: 13px; opacity: .75; }
+.profile-delete { color: var(--danger); }
+.profile-delete:hover { background: var(--danger); color: #fff; }
+.app-dialog { max-width: min(440px, calc(100vw - 32px)); padding: 22px; border: var(--bw) solid var(--line); background: var(--paper); color: var(--ink); box-shadow: 6px 6px 0 var(--shadow-color); }
+.app-dialog::backdrop { background: rgb(0 0 0 / .45); }
+.app-dialog h2 { margin: 0 0 8px; font-size: 20px; }
+.app-dialog p { margin: 0 0 14px; line-height: 1.45; }
+.app-dialog-check { display: flex; gap: 8px; align-items: center; margin-bottom: 16px; font-weight: 600; }
+.app-dialog-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.app-dialog-actions .button { flex: 1 1 auto; }

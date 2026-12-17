@@ -8,8 +8,9 @@ import { createStore } from "./store.js";
 import { markdownToSafeHtml } from "./editor.js";
 import { init as initProfile, showProfile, renderAccountButton } from "./profile.js";
 import { initWelcome, showWelcome, hideWelcome } from "./welcome.js";
-import { ACCOUNT_KEY, parseAccount, guestAccount, googleAccount, startScreen, hasAnyData, accountChange } from "./account.js";
-import { watchUser } from "./auth.js";
+import { ACCOUNT_KEY, parseAccount, guestAccount, googleAccount, startScreen, hasAnyData, accountChange, accountDataKey } from "./account.js";
+import { watchUser, signOutGoogle } from "./auth.js";
+import { initSession, ensureAccount, endAccount, isSyncing } from "./session.js";
 
 const themeStorageKey = "weekwise-theme-v1";
 const themes = ["mint", "lemon", "shu", "sumi", "yoru"];
@@ -129,6 +130,8 @@ store.subscribe((data, meta) => {
   if (meta.saveFailed) {
     setSaveStatus("error", "Save failed");
     showToast("Could not save your changes in this browser.");
+  } else if (isSyncing()) {
+    // Signed in: the sync engine shows Synced / Syncing… / Offline.
   } else if (meta.source === "other-tab") {
     setSaveStatus("saved", "Updated in another tab");
   } else {
@@ -138,6 +141,20 @@ store.subscribe((data, meta) => {
 window.addEventListener("storage", event => store.handleStorageEvent({ key: event.key, newValue: event.newValue }));
 
 const context = { store, showToast, setSaveStatus, readPreference, savePreference, removePreference, navigate };
+
+// Signed in on this device before: open that account's own copy straight away (works offline).
+initSession(context, {
+  stillSignedIn: uid => parseAccount(readPreference(ACCOUNT_KEY))?.uid === uid,
+  onAccountDeleted: async () => {
+    await signOutGoogle();
+    removePreference(ACCOUNT_KEY);
+    welcomeAfterSignOut();
+  }
+});
+{
+  const account = parseAccount(readPreference(ACCOUNT_KEY));
+  if (account?.mode === "google" && account.uid && store.hasSaved(accountDataKey(account.uid))) ensureAccount(account.uid);
+}
 
 const savedTheme = themeFrom(readPreference(themeStorageKey));
 if (savedTheme) {
@@ -166,7 +183,7 @@ initNotes(context);
 initCourses(context);
 initToday(context);
 initWelcome(context);
-initProfile(context, { onSignedOut: welcomeAfterSignOut });
+initProfile(context, { onSignedOut: welcomeAfterSignOut, onSignedIn: watchGoogleSession });
 
 // Who is using this device: welcome page on a first visit, guest for existing users, Google session check.
 function afterWelcome() {
@@ -175,6 +192,7 @@ function afterWelcome() {
   route();
 }
 function welcomeAfterSignOut() {
+  endAccount(); // back to the guest copy; the account's copy stays for its next sign-in
   renderAccountButton();
   navigate("#today");
   showWelcome({ onDone: afterWelcome });
@@ -188,6 +206,7 @@ function watchGoogleSession() {
     if (user) {
       savePreference(ACCOUNT_KEY, googleAccount(user)); // keep the cached name and picture fresh for offline starts
       renderAccountButton();
+      ensureAccount(user.uid); // first sign-in on this device, or reconnect this account's sync
     } else {
       removePreference(ACCOUNT_KEY); // the Google session ended outside this tab
       welcomeAfterSignOut();
@@ -212,7 +231,10 @@ window.addEventListener("storage", event => {
   else if (action === "refresh") {
     renderAccountButton();
     if (!document.getElementById("profile-page").hidden) showProfile();
-    if (account.mode === "google") watchGoogleSession();
+    if (account.mode === "google") {
+      watchGoogleSession();
+      if (account.uid && store.hasSaved(accountDataKey(account.uid))) ensureAccount(account.uid);
+    }
   }
 });
 

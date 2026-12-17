@@ -1,12 +1,14 @@
 // Profile page and the header account button. Rendering and input only; the numbers come from
 // selectors.js and the account rules from account.js. All user text goes in through textContent.
 import { profileStats } from "./selectors.js";
-import { ACCOUNT_KEY, parseAccount, googleAccount, avatarFor } from "./account.js";
-import { signInWithGoogle, signOutGoogle, preloadAuth } from "./auth.js";
+import { ACCOUNT_KEY, parseAccount, googleAccount, avatarFor, lastSyncedLabel } from "./account.js";
+import { signInWithGoogle, signOutGoogle, preloadAuth, deleteCurrentUser } from "./auth.js";
+import { isSyncing, lastSyncedAt, syncNow, deleteAccount } from "./session.js";
 import { signInErrorMessage } from "./autherrors.js";
 
 let ctx = null;
 let onSignedOut = () => {};
+let onSignedIn = () => {};
 const el = id => document.getElementById(id);
 
 const currentAccount = () => parseAccount(ctx.readPreference(ACCOUNT_KEY));
@@ -72,6 +74,8 @@ export function showProfile() {
   el("profile-sign-in").hidden = signedIn;
   if (!signedIn) preloadAuth();
   el("profile-sign-out").hidden = !signedIn;
+  el("profile-delete-account").hidden = !signedIn;
+  showSyncLine();
 
   const s = profileStats(ctx.store.get(), new Date());
   const rows = [
@@ -98,9 +102,17 @@ export function showProfile() {
 
 const profileVisible = () => !el("profile-page").hidden;
 
-export function init(context, { onSignedOut: signedOut } = {}) {
+function showSyncLine() {
+  const syncing = currentAccount()?.mode === "google" && isSyncing();
+  el("profile-last-synced").hidden = !syncing;
+  el("profile-sync-now").hidden = !syncing;
+  if (syncing) el("profile-last-synced").textContent = lastSyncedLabel(lastSyncedAt(), Date.now());
+}
+
+export function init(context, { onSignedOut: signedOut, onSignedIn: signedIn } = {}) {
   ctx = context;
   if (signedOut) onSignedOut = signedOut;
+  if (signedIn) onSignedIn = signedIn;
   el("account-button").addEventListener("click", () => ctx.navigate("#profile"));
 
   el("profile-sign-in").addEventListener("click", async () => {
@@ -111,6 +123,7 @@ export function init(context, { onSignedOut: signedOut } = {}) {
       ctx.savePreference(ACCOUNT_KEY, googleAccount(user));
       renderAccountButton();
       showProfile();
+      onSignedIn(); // starts sync (first sign-in choice if needed)
     } catch (error) {
       ctx.showToast(signInErrorMessage(error?.code));
     } finally {
@@ -126,6 +139,37 @@ export function init(context, { onSignedOut: signedOut } = {}) {
     onSignedOut();
   });
 
+  el("profile-sync-now").addEventListener("click", async () => {
+    const button = el("profile-sync-now");
+    button.disabled = true;
+    try { await syncNow(); } finally { button.disabled = false; showSyncLine(); }
+  });
+
+  const dialog = el("delete-account-dialog");
+  el("profile-delete-account").addEventListener("click", () => {
+    el("delete-account-local").checked = false;
+    dialog.returnValue = "";
+    dialog.showModal();
+  });
+  dialog.addEventListener("close", async () => {
+    if (dialog.returnValue !== "delete") return;
+    const button = el("profile-delete-account");
+    button.disabled = true;
+    try {
+      const gone = await deleteAccount({ removeFromDevice: el("delete-account-local").checked, deleteUser: deleteCurrentUser });
+      if (!gone) return;
+      await signOutGoogle();
+      ctx.removePreference(ACCOUNT_KEY);
+      renderAccountButton();
+      ctx.showToast("Your account was deleted.");
+      onSignedOut();
+    } finally {
+      button.disabled = false;
+    }
+  });
+
   ctx.store.subscribe(() => { if (profileVisible()) showProfile(); });
+  setInterval(() => { if (profileVisible()) showSyncLine(); }, 30000);
+  document.addEventListener("weekwise-sync-status", () => { if (profileVisible()) showSyncLine(); });
   renderAccountButton();
 }

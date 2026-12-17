@@ -515,6 +515,12 @@ export function createStore({
     isReadOnly: () => readOnly,
     currentKey: () => key,
 
+    // Remove an account copy that is not in use (Delete account with "Remove it from this device").
+    forget(otherKey) {
+      if (otherKey === key) return false;
+      try { storage.removeItem(otherKey); return true; } catch { return false; }
+    },
+
     hasSaved(otherKey) {
       try { return storage.getItem(otherKey) != null; } catch { return false; }
     },

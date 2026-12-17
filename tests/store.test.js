@@ -792,3 +792,14 @@ test("an account key never runs the version 1 conversion", () => {
   store.switchTo(USER_KEY, { trackPending: true });
   assert.deepEqual(store.get().courses, []);
 });
+
+test("forget removes another saved copy but never the one in use", () => {
+  const storage = fakeStorage();
+  const store = createStore({ storage, now: clock(T(10)) });
+  store.switchTo(USER_KEY, { trackPending: true });
+  store.update((d) => { d.notes.push({ id: "u1", title: "Mine", content: "" }); });
+  assert.equal(store.forget(USER_KEY), false);
+  store.switchTo(DATA_KEY);
+  assert.equal(store.forget(USER_KEY), true);
+  assert.equal(store.hasSaved(USER_KEY), false);
+});
