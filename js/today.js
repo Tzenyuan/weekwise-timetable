@@ -5,7 +5,6 @@ import { setTodoDone } from "./store.js";
 import { todayClasses, currentOrNextClass, todayLists, examsSoon, focusToday, deadlineLabel } from "./selectors.js";
 import { initBoard, renderBoard, takeFocusRequest } from "./board.js";
 
-const SEMESTER_KEY = "weekwise-semester-v1";
 const SHORT_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const $ = id => document.getElementById(id);
 
@@ -23,13 +22,6 @@ function el(tag, className, text) {
   if (className) node.className = className;
   if (text !== undefined) node.textContent = text;
   return node;
-}
-function readSemester() {
-  try {
-    const value = JSON.parse(readPreference(SEMESTER_KEY));
-    if (value && typeof value.start === "string" && Number.isInteger(value.weeks)) return value;
-  } catch { /* missing or invalid: no semester limit */ }
-  return null;
 }
 function coursePath(id) { return `#courses/${encodeURIComponent(id)}`; }
 function colorStyle(node, course) {
@@ -228,7 +220,7 @@ function draw() {
   const now = new Date();
   const today = todayKey();
   const data = store.get();
-  const semester = readSemester();
+  const semester = data.semester; // null: no semester limit
   $("today-heading").textContent = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" }).format(now);
   renderNext(data, now, semester);
   const classCount = renderClasses(data, now, semester);

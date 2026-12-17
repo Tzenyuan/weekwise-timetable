@@ -1,9 +1,8 @@
 // Timetable: week grid, class form, semester progress, PDF print and .ics export.
 import { DAYS, PALETTE, localDateString, parseLocalDate, dateOrdinal, minutes, formatTime, validTime, validColor } from "./ui.js";
-import { ensureCourse } from "./store.js";
+import { ensureCourse, setSemester } from "./store.js";
 
 const weekendStorageKey = "weekwise-weekends-v1";
-const semesterStorageKey = "weekwise-semester-v1";
 
 const courseColorPicker = document.getElementById("course-color-picker");
 const courseFormat = document.getElementById("course-format");
@@ -34,30 +33,22 @@ let editingId = null;
 let weekOffset = 0;
 let selectedCourseColor = PALETTE[0];
 
+// Semester dates live in the store (they sync); with none saved the form shows this week and 16 weeks.
 function loadSemesterSettings() {
   const today = new Date();
   const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7));
-  try {
-    const saved = JSON.parse(localStorage.getItem(semesterStorageKey) || "null");
-    const start = parseLocalDate(saved?.start);
-    const weeks = Number(saved?.weeks);
-    return { start: start ? localDateString(start) : localDateString(monday), weeks: Number.isInteger(weeks) && weeks >= 1 && weeks <= 52 ? weeks : 16 };
-  } catch (storageError) {
-    console.error("Could not load semester settings.", storageError);
-    return { start: localDateString(monday), weeks: 16 };
-  }
+  const saved = data?.semester;
+  return saved ? { start: saved.start, weeks: saved.weeks } : { start: localDateString(monday), weeks: 16 };
+}
+function showSemesterSettings() {
+  const settings = loadSemesterSettings();
+  if (document.activeElement !== semesterStartInput) semesterStartInput.value = settings.start;
+  if (document.activeElement !== semesterWeeksInput) semesterWeeksInput.value = String(settings.weeks);
 }
 function saveSemesterSettings() {
   const settings = { start: semesterStartInput.value, weeks: Number(semesterWeeksInput.value) };
   if (!parseLocalDate(settings.start) || !Number.isInteger(settings.weeks) || settings.weeks < 1 || settings.weeks > 52) return;
-  try {
-    localStorage.setItem(semesterStorageKey, JSON.stringify(settings));
-    setSaveStatus("saved", "Auto-saved");
-  } catch (storageError) {
-    console.error("Could not save semester settings.", storageError);
-    setSaveStatus("error", "Save failed");
-    showToast("Could not save your semester settings.");
-  }
+  store.update(d => { setSemester(d, settings); }); // a failed save toasts through the store subscriber
   renderSemesterProgress();
   renderWeek();
 }
@@ -363,9 +354,7 @@ export function init(context) {
   navigate = context.navigate;
   data = store.get();
   weekendToggle.checked = context.readPreference(weekendStorageKey) === "true";
-  const semesterSettings = loadSemesterSettings();
-  semesterStartInput.value = semesterSettings.start;
-  semesterWeeksInput.value = String(semesterSettings.weeks);
+  showSemesterSettings();
 
   form.addEventListener("submit", event => {
     event.preventDefault();
@@ -460,12 +449,7 @@ export function init(context) {
   document.getElementById("calendar-export-button").addEventListener("click", exportCalendar);
 
   window.addEventListener("storage", event => {
-    if (event.key === semesterStorageKey) {
-      const settings = loadSemesterSettings();
-      semesterStartInput.value = settings.start;
-      semesterWeeksInput.value = String(settings.weeks);
-      renderSemesterProgress();
-    } else if (event.key === weekendStorageKey) {
+    if (event.key === weekendStorageKey) {
       weekendToggle.checked = event.newValue === "true";
       updateWeekendOptions();
       renderWeek();
@@ -475,6 +459,8 @@ export function init(context) {
     data = next;
     renderCourseOptions();
     if (editingId && !data.classes.some(klass => klass.id === editingId)) resetForm();
+    showSemesterSettings();
+    renderSemesterProgress();
     renderWeek();
   });
   updateWeekendOptions();

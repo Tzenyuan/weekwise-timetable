@@ -121,7 +121,9 @@ const store = createStore({
   storage: window.localStorage,
   markdownToHtml: markdownToSafeHtml,
   onOldVersion: () => { oldVersionBanner.hidden = false; },
-  onNewerVersion: () => { newerVersionBanner.hidden = false; }
+  onNewerVersion: () => { newerVersionBanner.hidden = false; },
+  // Semester dates used to be a separate setting; the version 4 conversion copies them in (the old key stays).
+  legacySemester: () => JSON.parse(readPreference("weekwise-semester-v1") || "null")
 });
 store.subscribe((data, meta) => {
   if (meta.saveFailed) {
