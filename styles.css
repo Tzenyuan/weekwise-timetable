@@ -1046,6 +1046,15 @@ body {
   .account-button.is-guest .account-icon { display: block; }
 }
 
+/* Privacy page */
+.privacy-page { max-width: 680px; margin: 0 auto; padding: 40px 20px 60px; line-height: 1.55; }
+.privacy-page h1 { margin: 4px 0 16px; font-size: 40px; }
+.privacy-page h2 { margin: 28px 0 8px; font-size: 20px; }
+.privacy-page ul { padding-left: 20px; }
+.privacy-page a:not(.button) { color: inherit; font-weight: 700; }
+.profile-privacy { margin: 14px 0 0; font-size: 13px; }
+.profile-privacy a { color: inherit; font-weight: 700; }
+
 /* Sync: profile line, first sign-in choice and delete account dialogs */
 .profile-synced { margin: 4px 0 0; font-size: 13px; opacity: .75; }
 .profile-delete { color: var(--danger); }
