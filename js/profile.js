@@ -2,7 +2,7 @@
 // selectors.js and the account rules from account.js. All user text goes in through textContent.
 import { profileStats } from "./selectors.js";
 import { ACCOUNT_KEY, parseAccount, googleAccount, avatarFor, lastSyncedLabel } from "./account.js";
-import { signInWithGoogle, signOutGoogle, preloadAuth, deleteCurrentUser } from "./auth.js";
+import { signInWithGoogle, signOutGoogle, preloadAuth, reauthenticate } from "./auth.js";
 import { isSyncing, lastSyncedAt, syncNow, deleteAccount } from "./session.js";
 import { signInErrorMessage } from "./autherrors.js";
 
@@ -151,17 +151,21 @@ export function init(context, { onSignedOut: signedOut, onSignedIn: signedIn } =
     dialog.returnValue = "";
     dialog.showModal();
   });
-  dialog.addEventListener("close", async () => {
-    if (dialog.returnValue !== "delete") return;
+  dialog.querySelector('button[value="delete"]').addEventListener("click", async event => {
+    event.preventDefault();
+    const removeFromDevice = el("delete-account-local").checked;
+    dialog.close();
+    // Confirm with Google first, right in the click, so the popup isn't blocked; nothing is deleted before.
+    const confirmed = reauthenticate();
     const button = el("profile-delete-account");
     button.disabled = true;
     try {
-      const gone = await deleteAccount({ removeFromDevice: el("delete-account-local").checked, deleteUser: deleteCurrentUser });
-      if (!gone) return;
+      const outcome = await deleteAccount({ removeFromDevice, confirmed });
+      if (outcome === "cancelled") return;
       await signOutGoogle();
       ctx.removePreference(ACCOUNT_KEY);
       renderAccountButton();
-      ctx.showToast("Your account was deleted.");
+      if (outcome === "deleted") ctx.showToast("Your account was deleted.");
       onSignedOut();
     } finally {
       button.disabled = false;

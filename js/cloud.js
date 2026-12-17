@@ -88,6 +88,8 @@ export async function readAll(uid) {
   const userRef = fs.doc(db, "users", uid);
   const user = await fs.getDocFromServer(userRef).catch(() => null);
   if (user === null) throw Object.assign(new Error("offline"), { code: "unavailable" });
+  // A delete that stopped half-way: report it so it can be finished, not quietly revived.
+  if (user.exists() && user.get("deletedAt")) throw Object.assign(new Error("account-deleted"), { code: "account-deleted" });
   if (!user.exists()) await fs.setDoc(userRef, { dataVersion: 4, createdAt: fs.serverTimestamp() });
   const items = await fs.getDocsFromServer(fs.collection(db, "users", uid, "items"));
   return items.docs.map(plain);

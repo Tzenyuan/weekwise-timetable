@@ -62,17 +62,29 @@ export async function watchUser(callback) {
   loaded.api.onAuthStateChanged(loaded.auth, user => callback(user ? profileOf(user) : null));
 }
 
-// Removes the Firebase sign-in for WeekWise. Firebase asks for a fresh sign-in when the last one is
-// old; then the Google popup opens once and the delete is retried.
+// Confirm with Google before Delete account. Call it straight from the click, so the browser lets the
+// popup open; afterwards Firebase counts the sign-in as recent and deleteCurrentUser needs no popup.
+export async function reauthenticate() {
+  const { auth, api } = await loadFirebase();
+  if (!auth.currentUser) throw Object.assign(new Error("no-user"), { code: "no-user" });
+  await api.reauthenticateWithPopup(auth.currentUser, new api.GoogleAuthProvider());
+}
+
+// Removes the Firebase sign-in for WeekWise (needs a recent sign-in; rejects otherwise).
 export async function deleteCurrentUser() {
   const { auth, api } = await loadFirebase();
-  if (!auth.currentUser) return;
+  if (auth.currentUser) await api.deleteUser(auth.currentUser);
+}
+
+// False once the Firebase user has been deleted (on any device); true while it still exists.
+export async function userStillExists() {
   try {
-    await api.deleteUser(auth.currentUser);
-  } catch (error) {
-    if (error?.code !== "auth/requires-recent-login") throw error;
-    await api.reauthenticateWithPopup(auth.currentUser, new api.GoogleAuthProvider());
-    await api.deleteUser(auth.currentUser);
+    const { auth } = await loadFirebase();
+    if (!auth.currentUser) return false;
+    await auth.currentUser.reload();
+    return true;
+  } catch {
+    return false;
   }
 }
 
