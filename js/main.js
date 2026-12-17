@@ -7,8 +7,8 @@ import { init as initToday, showToday } from "./today.js";
 import { createStore } from "./store.js";
 import { markdownToSafeHtml } from "./editor.js";
 import { init as initProfile, showProfile, renderAccountButton } from "./profile.js";
-import { initWelcome, showWelcome } from "./welcome.js";
-import { ACCOUNT_KEY, parseAccount, guestAccount, googleAccount, startScreen, hasAnyData } from "./account.js";
+import { initWelcome, showWelcome, hideWelcome } from "./welcome.js";
+import { ACCOUNT_KEY, parseAccount, guestAccount, googleAccount, startScreen, hasAnyData, accountChange } from "./account.js";
 import { watchUser } from "./auth.js";
 
 const themeStorageKey = "weekwise-theme-v1";
@@ -203,11 +203,14 @@ if (startScreen({ account: startAccount, hasData: hasAnyData(store.get()) }) ===
 renderAccountButton();
 window.addEventListener("storage", event => {
   if (event.key !== ACCOUNT_KEY) return;
-  if (parseAccount(event.newValue) === null) welcomeAfterSignOut();
-  else {
+  const account = parseAccount(event.newValue);
+  const action = accountChange({ account, welcomeVisible: !document.getElementById("welcome").hidden });
+  if (action === "show-welcome") welcomeAfterSignOut();
+  else if (action === "leave-welcome") { hideWelcome(); afterWelcome(); }
+  else if (action === "refresh") {
     renderAccountButton();
-    if (pages.profile && !document.getElementById("profile-page").hidden) showProfile();
-    if (parseAccount(event.newValue)?.mode === "google") watchGoogleSession();
+    if (!document.getElementById("profile-page").hidden) showProfile();
+    if (account.mode === "google") watchGoogleSession();
   }
 });
 

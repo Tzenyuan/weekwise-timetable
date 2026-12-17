@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ACCOUNT_KEY, parseAccount, guestAccount, googleAccount, startScreen, hasAnyData, avatarFor } from "../js/account.js";
+import { ACCOUNT_KEY, parseAccount, guestAccount, googleAccount, startScreen, hasAnyData, avatarFor, accountChange } from "../js/account.js";
 
 test("ACCOUNT_KEY", () => assert.equal(ACCOUNT_KEY, "weekwise-account-v1"));
 
@@ -32,4 +32,13 @@ test("avatarFor: https photo only, initial fallback", () => {
   assert.deepEqual(avatarFor({ mode: "google", name: "ana", email: "", photoURL: "https://p/a.png" }), { photo: "https://p/a.png", initial: "A" });
   assert.deepEqual(avatarFor({ mode: "google", name: "", email: "zed@x.com", photoURL: "javascript:alert(1)" }), { photo: null, initial: "Z" });
   assert.deepEqual(avatarFor({ mode: "guest" }), { photo: null, initial: "?" });
+});
+
+test("accountChange: another tab's choice closes this tab's welcome page instead of being overwritten", () => {
+  const google = { mode: "google", name: "", email: "", photoURL: "" };
+  assert.equal(accountChange({ account: google, welcomeVisible: true }), "leave-welcome");
+  assert.equal(accountChange({ account: { mode: "guest" }, welcomeVisible: true }), "leave-welcome");
+  assert.equal(accountChange({ account: google, welcomeVisible: false }), "refresh");
+  assert.equal(accountChange({ account: null, welcomeVisible: false }), "show-welcome");
+  assert.equal(accountChange({ account: null, welcomeVisible: true }), "none");
 });

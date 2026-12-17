@@ -43,3 +43,10 @@ export function avatarFor(account) {
   const initial = source ? [...source][0].toUpperCase() : "?";
   return { photo, initial };
 }
+
+// Another tab changed the account preference: what this tab should do.
+// A choice made elsewhere closes this tab's welcome page, so it can't be overwritten from here.
+export function accountChange({ account, welcomeVisible }) {
+  if (account === null) return welcomeVisible ? "none" : "show-welcome";
+  return welcomeVisible ? "leave-welcome" : "refresh";
+}

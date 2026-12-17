@@ -1,7 +1,7 @@
 // Animated welcome page: Sign in with Google or Continue as guest. Rendering and input only.
 // The animation is pure CSS; any click or key jumps to its end, and reduced motion skips it.
 import { ACCOUNT_KEY, guestAccount, googleAccount } from "./account.js";
-import { signInWithGoogle } from "./auth.js";
+import { signInWithGoogle, preloadAuth } from "./auth.js";
 import { signInErrorMessage } from "./autherrors.js";
 
 const ANIMATION_MS = 2000;
@@ -77,6 +77,7 @@ export function showWelcome({ onDone: done } = {}) {
   document.querySelector(".app-shell").inert = true;
   welcome.hidden = false;
   animating = true;
+  preloadAuth();
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (reduceMotion) focusFirstButton();
   else focusTimer = setTimeout(focusFirstButton, ANIMATION_MS);

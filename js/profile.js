@@ -2,7 +2,7 @@
 // selectors.js and the account rules from account.js. All user text goes in through textContent.
 import { profileStats } from "./selectors.js";
 import { ACCOUNT_KEY, parseAccount, googleAccount, avatarFor } from "./account.js";
-import { signInWithGoogle, signOutGoogle } from "./auth.js";
+import { signInWithGoogle, signOutGoogle, preloadAuth } from "./auth.js";
 import { signInErrorMessage } from "./autherrors.js";
 
 let ctx = null;
@@ -70,6 +70,7 @@ export function showProfile() {
   el("profile-email").hidden = !signedIn || !account.email;
   el("profile-mode").textContent = signedIn ? "Signed in with Google" : "Guest — your data stays on this device";
   el("profile-sign-in").hidden = signedIn;
+  if (!signedIn) preloadAuth();
   el("profile-sign-out").hidden = !signedIn;
 
   const s = profileStats(ctx.store.get(), new Date());

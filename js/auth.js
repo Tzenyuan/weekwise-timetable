@@ -30,6 +30,12 @@ export function isConfigured() {
   return firebaseConfig !== null && typeof firebaseConfig === "object";
 }
 
+// Start loading Firebase before the button is pressed: browsers only allow the Google popup
+// if it opens right after the click, with no slow download in between.
+export function preloadAuth() {
+  if (isConfigured()) loadAuth().catch(() => {}); // a failure is reported when the button is pressed
+}
+
 export async function signInWithGoogle() {
   const { auth, api } = await loadAuth();
   const result = await api.signInWithPopup(auth, new api.GoogleAuthProvider());
