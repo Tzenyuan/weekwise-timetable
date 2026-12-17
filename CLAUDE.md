@@ -27,16 +27,22 @@ New rules go in `store.js`/`selectors.js` with tests in `tests/`; screen modules
 
 ### Data
 
-- All app data is one `localStorage` key, `weekwise-data-v2`, owned only by `store.js`. Every change goes through the store, which validates, saves, then notifies screens to redraw. Don't write that key anywhere else.
-- `DATA_VERSION` in `store.js` is currently **3** (the key name stays `-v2`). Changing the shape means bumping `DATA_VERSION` and adding a migration plus tests. Data with a higher version is shown read-only and never saved; unreadable data is copied to `weekwise-data-v2-corrupt-<time>` before starting empty.
+- Guest data is one `localStorage` key, `weekwise-data-v2`; each signed-in account has its own copy, `weekwise-data-v2-user-<uid>`. Both are owned only by `store.js` (`createStore`, `switchTo`, `forget`). Every change goes through the store, which validates, stamps changed items' `updatedAt`, records tombstones in `deleted`, adds them to `pendingSync` when tracking, saves, then notifies screens to redraw (`meta.source`: local / cloud / other-tab / switch). Don't write those keys anywhere else.
+- `DATA_VERSION` in `store.js` is currently **4** (the key name stays `-v2`). Version 4 added per-item `updatedAt`, `deleted`, `pendingSync`, `semester` and `migratedAt`. Changing the shape means bumping `DATA_VERSION` and adding a migration plus tests. Data with a higher version is shown read-only and never saved; unreadable data is copied to `weekwise-data-v2-corrupt-<time>` before starting empty.
 - Old v1 keys (`weekwise-courses-v1`, etc.) are read once for conversion and never written or deleted.
-- Settings use their own small keys: `weekwise-theme-v1`, `weekwise-weekends-v1`, `weekwise-semester-v1`, `weekwise-pomodoro-chime-v1`.
+- Settings use their own small keys and stay per device: `weekwise-theme-v1`, `weekwise-weekends-v1`, `weekwise-pomodoro-chime-v1`. Semester dates are in the data (synced); `weekwise-semester-v1` is only read once by the v4 migration. `weekwise-guest-claimed-v1` holds the uid that took this device's guest data.
 - Courses are matched by name ignoring case and surrounding spaces. Deleting a course deletes its classes but keeps its exams, to-dos, notes and focus sessions as unassigned.
 - Other tabs pick up changes via the `storage` event.
 
 ### Notes content
 
-Notes are stored as sanitised HTML. Code blocks and math are stored as source, not rendered output: math is `<span data-math>` (inline) / `<div data-math-display>` holding LaTeX, rendered at view time by the vendored KaTeX in `vendor/katex/` (a plain `<script>`, global `katex`; the only third-party code, kept offline). Markdown export turns these back into fenced blocks and `$…$` / `$$…$$`.
+Notes are stored as sanitised HTML. Code blocks and math are stored as source, not rendered output: math is `<span data-math>` (inline) / `<div data-math-display>` holding LaTeX, rendered at view time by the vendored KaTeX in `vendor/katex/` (a plain `<script>`, global `katex`, kept offline). Markdown export turns these back into fenced blocks and `$…$` / `$$…$$`.
+
+### Sign-in
+
+Optional Google sign-in via Firebase Auth and sync via Cloud Firestore, vendored in `vendor/firebase/` and loaded **only** through `js/auth.js` / `js/cloud.js` with dynamic `import()`, so guests and offline starts never need it. The `weekwise-account-v1` preference (rules in `js/account.js`) records guest/Google and the uid per device.
+
+Sync (spec `docs/superpowers/specs/2026-12-17-cross-device-sync-design.md`): merge rules are pure in `js/sync.js` (tested), `js/syncengine.js` takes the cloud as a parameter (tested with a fake), `js/cloud.js` is the only Firestore caller, and `js/session.js` glues them to the store and UI. Cloud layout `users/{uid}/items/{type}_{id}` with `editedAt` + server `updatedAt`; `firestore.rules` is pasted into the Firebase console by hand.
 
 ### Security
 
@@ -44,4 +50,4 @@ User text goes into the DOM through `textContent`; note HTML passes through the 
 
 ## Workflow in this repo
 
-Larger features get a design spec in `docs/superpowers/specs/` and a build plan in `docs/superpowers/plans/` (dated `YYYY-MM-DD-<topic>`) before code, then land as small commits. Keep README.md's feature list, module table and data section in step with changes (the module table and saved-data example currently lag behind: they're missing `today.js`, `board.js`, `mathtext.js`, `mathblocks.js` and show version 2).
+Larger features get a design spec in `docs/superpowers/specs/` and a build plan in `docs/superpowers/plans/` (dated `YYYY-MM-DD-<topic>`) before code, then land as small commits. Keep README.md's feature list, module table and data section in step with changes.

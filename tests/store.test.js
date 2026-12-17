@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   DATA_KEY, V1_KEYS, emptyData, normalizeData, addCourse, updateCourse,
-  ensureCourse, deleteCourse, addFocusSession, createStore, migrateV1,
+  ensureCourse, deleteCourse, addFocusSession, createStore, migrateV1, migrateToV4, setSemester,
   canPlanOn, addWorkDay, removeWorkDay, moveWorkDay, unplanPast, setTodoDone,
 } from "../js/store.js";
 
@@ -125,7 +125,7 @@ test("normalizeData survives bad input", () => {
   const d = normalizeData({ version: 2, exams: "x", classes: [{ courseId: "missing" }] });
   assert.deepEqual(d.exams, []);
   assert.deepEqual(d.classes, []);
-  assert.equal(d.version, 3);
+  assert.equal(d.version, 4);
   assert.doesNotThrow(() => normalizeData({ courses: [null, 5, "x", { name: {} }], classes: [null], notes: [[]], focusSessions: 3 }));
 });
 
@@ -285,7 +285,7 @@ function runMigrate(map, extra = {}) {
 test("migrateV1 groups classes into courses and converts the rest", () => {
   const { data, warnings } = runMigrate(v1Fixture());
   assert.deepEqual(warnings, []);
-  assert.equal(data.version, 3);
+  assert.equal(data.version, 4);
   assert.equal(data.courses.length, 2);
   assert.equal(data.courses[0].name, "Calculus II");
   assert.equal(data.courses[0].color, "#E36B2C");
@@ -301,7 +301,7 @@ test("migrateV1 groups classes into courses and converts the rest", () => {
     assert.equal("name" in k, false);
     assert.equal("color" in k, false);
   }
-  assert.deepEqual(data.exams, [{ id: "e1", name: "Midterm", date: "2027-01-12", courseId: null }]);
+  assert.deepEqual(data.exams, [{ id: "e1", name: "Midterm", date: "2027-01-12", courseId: null, updatedAt: "" }]);
   assert.deepEqual(data.todos.map((t) => [t.id, t.title, t.deadline, t.done, t.courseId]), [
     ["t1", "Problem set", "2026-12-18", false, null],
     ["t2", "Read ch. 3", "2026-12-20", true, null],
@@ -418,7 +418,7 @@ test("migrateV1 lets only valid classes name and colour a course", () => {
 });
 
 test("createStore goes read-only on data saved by a newer version", () => {
-  const newer = { ...emptyData(), version: 4, courses: [{ id: "c1", name: "Future", color: "#E36B2C" }] };
+  const newer = { ...emptyData(), version: 5, courses: [{ id: "c1", name: "Future", color: "#E36B2C" }] };
   const text = JSON.stringify(newer);
   const storage = fakeStorage({ [DATA_KEY]: text });
   let newerCalls = 0;
@@ -439,7 +439,7 @@ test("a cross-tab change from a newer version makes the store read-only", () => 
   let newerCalls = 0;
   const store = createStore({ storage, onNewerVersion: () => { newerCalls += 1; } });
   assert.equal(store.isReadOnly(), false);
-  const newer = { ...emptyData(), version: 4, courses: [{ id: "c1", name: "Future", color: "#E36B2C" }] };
+  const newer = { ...emptyData(), version: 5, courses: [{ id: "c1", name: "Future", color: "#E36B2C" }] };
   const text = JSON.stringify(newer);
   storage.setItem(DATA_KEY, text);
   store.handleStorageEvent({ key: DATA_KEY, newValue: text });
@@ -468,7 +468,7 @@ const dataWith = (todo) => { const d = emptyData(); d.todos.push(todo); return d
 
 test("version 2 to-dos gain empty workDays and doneOn on load", () => {
   const data = normalizeData({ version: 2, todos: [{ id: "t1", title: "Essay", deadline: "2026-12-18", done: true, courseId: null }] });
-  assert.equal(data.version, 3);
+  assert.equal(data.version, 4);
   assert.deepEqual(data.todos[0].workDays, []);
   assert.equal(data.todos[0].doneOn, null);
 });
@@ -549,16 +549,257 @@ test("setTodoDone on a to-do already in that state changes nothing", () => {
   assert.equal(open.todos[0].doneOn, null);
 });
 
-test("a version 2 store loads, saves as version 3, and a version 2 reader would be read-only", () => {
+test("a version 2 store loads, saves as version 4, and a version 2 reader would be read-only", () => {
   const v2 = { version: 2, todos: [{ id: "t1", title: "Essay", deadline: "2026-12-18", done: false, courseId: null }] };
   const storage = fakeStorage({ [DATA_KEY]: JSON.stringify(v2) });
   const store = createStore({ storage });
   assert.equal(store.isReadOnly(), false);
   assert.equal(store.update(() => {}), true);
   const saved = JSON.parse(storage.getItem(DATA_KEY));
-  assert.equal(saved.version, 3);
+  assert.equal(saved.version, 4);
   assert.deepEqual(saved.todos[0].workDays, []);
   // The existing newer-version guard is what makes a version 2 reader read-only on this data.
-  const newer = createStore({ storage: fakeStorage({ [DATA_KEY]: JSON.stringify({ version: 4 }) }) });
+  const newer = createStore({ storage: fakeStorage({ [DATA_KEY]: JSON.stringify({ version: 5 }) }) });
   assert.equal(newer.isReadOnly(), true);
+});
+
+// ---- Version 4: timestamps, tombstones, semester ----
+const T = (day) => `2026-12-${String(day).padStart(2, "0")}T00:00:00.000Z`;
+const at = (iso) => () => new Date(iso);
+
+test("normalizeData keeps updatedAt on every item type", () => {
+  const raw = {
+    version: 4,
+    courses: [{ id: "c1", name: "Maths", createdAt: T(1), updatedAt: T(2) }],
+    classes: [{ id: "k1", courseId: "c1", day: 1, start: "09:00", end: "10:00", updatedAt: T(3) }],
+    exams: [{ id: "e1", name: "Final", date: "2027-01-10", updatedAt: T(4) }],
+    todos: [{ id: "t1", title: "HW", updatedAt: T(5) }],
+    notes: [{ id: "n1", title: "N", content: "", updatedAt: T(6) }],
+    focusSessions: [{ id: "f1", minutes: 25, endedAt: T(7), updatedAt: T(7) }],
+  };
+  const d = normalizeData(raw, { now: at(T(17)) });
+  assert.equal(d.courses[0].updatedAt, T(2));
+  assert.equal(d.classes[0].updatedAt, T(3));
+  assert.equal(d.exams[0].updatedAt, T(4));
+  assert.equal(d.todos[0].updatedAt, T(5));
+  assert.equal(d.notes[0].updatedAt, T(6));
+  assert.equal(d.focusSessions[0].updatedAt, T(7));
+});
+
+test("normalizeData drops an item whose tombstone is newer", () => {
+  const d = normalizeData({ version: 4, notes: [{ id: "n1", title: "N", updatedAt: T(1) }], deleted: { "notes/n1": T(2) } }, { now: at(T(17)) });
+  assert.equal(d.notes.length, 0);
+  assert.equal(d.deleted["notes/n1"], T(2));
+});
+
+test("normalizeData keeps an item edited after its tombstone", () => {
+  const d = normalizeData({ version: 4, notes: [{ id: "n1", title: "N", updatedAt: T(2) }], deleted: { "notes/n1": T(1) } }, { now: at(T(17)) });
+  assert.equal(d.notes.length, 1);
+});
+
+test("normalizeData drops tombstones older than 90 days", () => {
+  const d = normalizeData({ version: 4, deleted: { "notes/old": "2026-09-01T00:00:00.000Z", "notes/kept": "2026-10-01T00:00:00.000Z", bad: 5 } }, { now: at(T(17)) });
+  assert.deepEqual(d.deleted, { "notes/kept": "2026-10-01T00:00:00.000Z" });
+});
+
+test("normalizeData keeps a valid semester and pendingSync, drops invalid ones", () => {
+  const d = normalizeData({ version: 4, semester: { start: "2026-09-07", weeks: 14, updatedAt: T(1) }, pendingSync: ["notes/b", "notes/a", "notes/a", 3] });
+  assert.deepEqual(d.semester, { start: "2026-09-07", weeks: 14, updatedAt: T(1) });
+  assert.deepEqual(d.pendingSync, ["notes/a", "notes/b"]);
+  assert.equal(normalizeData({ semester: { start: "2026-02-30", weeks: 14 } }).semester, null);
+  assert.equal(normalizeData({ semester: { start: "2026-09-07", weeks: 60 } }).semester, null);
+});
+
+test("migrateToV4 stamps items and copies the legacy semester", () => {
+  const v3 = normalizeData({
+    version: 3,
+    todos: [{ id: "t1", title: "HW" }],
+    notes: [{ id: "n1", title: "N", updatedAt: T(3) }],
+  });
+  const d = migrateToV4(v3, { now: at(T(17)), legacySemester: { start: "2026-09-07", weeks: 14 } });
+  assert.equal(d.version, 4);
+  assert.equal(d.migratedAt, T(17));
+  assert.equal(d.todos[0].updatedAt, T(17));
+  assert.equal(d.notes[0].updatedAt, T(3));
+  assert.deepEqual(d.semester, { start: "2026-09-07", weeks: 14, updatedAt: T(17) });
+});
+
+test("migrateToV4 ignores an invalid legacy semester", () => {
+  const d = migrateToV4(emptyData(), { now: at(T(17)), legacySemester: { start: "nope", weeks: 14 } });
+  assert.equal(d.semester, null);
+});
+
+test("setSemester rejects weeks 0 and 53 and a non-date start", () => {
+  const d = emptyData();
+  assert.deepEqual(setSemester(d, { start: "2026-09-07", weeks: 0 }), { ok: false, error: "invalid-semester" });
+  assert.deepEqual(setSemester(d, { start: "2026-09-07", weeks: 53 }), { ok: false, error: "invalid-semester" });
+  assert.deepEqual(setSemester(d, { start: "07/09/2026", weeks: 14 }), { ok: false, error: "invalid-semester" });
+  assert.deepEqual(setSemester(d, { start: "2026-09-07", weeks: 14 }), { ok: true });
+  assert.equal(d.semester.start, "2026-09-07");
+  assert.equal(d.semester.weeks, 14);
+});
+
+test("store loading version 3 data migrates once and saves version 4", () => {
+  const legacy = JSON.stringify({ start: "2026-09-07", weeks: 14 });
+  const storage = fakeStorage({
+    [DATA_KEY]: JSON.stringify({ version: 3, todos: [{ id: "t1", title: "HW" }] }),
+    "weekwise-semester-v1": legacy,
+  });
+  const store = createStore({ storage, now: at(T(17)), legacySemester: () => JSON.parse(storage.getItem("weekwise-semester-v1")) });
+  const saved = JSON.parse(storage.getItem(DATA_KEY));
+  assert.equal(saved.version, 4);
+  assert.equal(saved.todos[0].updatedAt, T(17));
+  assert.equal(saved.semester.weeks, 14);
+  assert.equal(storage.getItem("weekwise-semester-v1"), legacy);
+  assert.equal(store.get().migratedAt, T(17));
+});
+
+// ---- Change tracking and key switching ----
+const USER_KEY = "weekwise-data-v2-user-u1";
+function clock(start) {
+  let ms = Date.parse(start);
+  const now = () => new Date(ms);
+  now.tick = (minutesLater = 1) => { ms += minutesLater * 60000; };
+  return now;
+}
+function twoNotes(now, opts = {}) {
+  const store = createStore({ storage: fakeStorage(), now, newId: seq(), ...opts });
+  store.update((d) => { d.notes.push({ id: "n1", title: "A", content: "" }, { id: "n2", title: "B", content: "" }); });
+  return store;
+}
+
+test("update stamps only the changed item", () => {
+  const now = clock(T(10));
+  const store = twoNotes(now);
+  now.tick();
+  store.update((d) => { d.notes[0].content = "edited"; });
+  const [n1, n2] = store.get().notes;
+  assert.equal(n1.updatedAt, "2026-12-10T00:01:00.000Z");
+  assert.equal(n2.updatedAt, T(10));
+});
+
+test("update leaves a tombstone for a deleted item", () => {
+  const now = clock(T(10));
+  const store = twoNotes(now);
+  now.tick();
+  store.update((d) => { d.notes = d.notes.filter((n) => n.id !== "n1"); });
+  assert.equal(store.get().deleted["notes/n1"], "2026-12-10T00:01:00.000Z");
+});
+
+test("re-adding a deleted item clears its tombstone", () => {
+  const now = clock(T(10));
+  const store = twoNotes(now);
+  const n1 = store.get().notes[0];
+  now.tick();
+  store.update((d) => { d.notes = d.notes.filter((n) => n.id !== "n1"); });
+  now.tick();
+  store.update((d) => { d.notes.push(n1); });
+  assert.equal(store.get().notes.length, 2);
+  assert.equal(store.get().deleted["notes/n1"], undefined);
+});
+
+test("deleteCourse stamps the unassigned todo", () => {
+  const now = clock(T(10));
+  const store = createStore({ storage: fakeStorage(), now, newId: seq() });
+  store.update((d) => {
+    addCourse(d, { name: "Maths" }, { id: "c1", now: now() });
+    d.classes.push({ id: "k1", courseId: "c1", day: 1, start: "09:00", end: "10:00" });
+    d.todos.push({ id: "t1", title: "HW", courseId: "c1" });
+  });
+  now.tick();
+  store.update((d) => { deleteCourse(d, "c1"); });
+  const data = store.get();
+  assert.equal(data.todos[0].courseId, null);
+  assert.equal(data.todos[0].updatedAt, "2026-12-10T00:01:00.000Z");
+  assert.equal(data.deleted["courses/c1"], "2026-12-10T00:01:00.000Z");
+  assert.equal(data.deleted["classes/k1"], "2026-12-10T00:01:00.000Z");
+});
+
+test("update stamps a changed semester", () => {
+  const now = clock(T(10));
+  const store = createStore({ storage: fakeStorage(), now, trackPending: true });
+  store.update((d) => { setSemester(d, { start: "2026-09-07", weeks: 14 }); });
+  assert.equal(store.get().semester.updatedAt, T(10));
+  assert.deepEqual(store.get().pendingSync, ["settings/semester"]);
+});
+
+test("update tracks pending keys only when trackPending is on", () => {
+  const now = clock(T(10));
+  assert.deepEqual(twoNotes(now).get().pendingSync, []);
+  assert.deepEqual(twoNotes(now, { trackPending: true }).get().pendingSync, ["notes/n1", "notes/n2"]);
+});
+
+test("applyRemote neither stamps nor marks pending", () => {
+  const now = clock(T(10));
+  const store = createStore({ storage: fakeStorage(), now, trackPending: true });
+  const seen = [];
+  store.subscribe((d, meta) => seen.push(meta.source));
+  store.applyRemote((d) => { d.notes.push({ id: "r1", title: "Remote", content: "", updatedAt: T(5) }); });
+  assert.equal(store.get().notes[0].updatedAt, T(5));
+  assert.deepEqual(store.get().pendingSync, []);
+  assert.deepEqual(seen, ["cloud"]);
+});
+
+test("confirmSynced clears a key whose time still matches", () => {
+  const now = clock(T(10));
+  const store = twoNotes(now, { trackPending: true });
+  store.confirmSynced([{ key: "notes/n1", updatedAt: T(10) }]);
+  assert.deepEqual(store.get().pendingSync, ["notes/n2"]);
+});
+
+test("confirmSynced keeps a newer edit pending", () => {
+  const now = clock(T(10));
+  const store = twoNotes(now, { trackPending: true });
+  now.tick();
+  store.update((d) => { d.notes[0].content = "newer"; });
+  store.confirmSynced([{ key: "notes/n1", updatedAt: T(10) }]);
+  assert.ok(store.get().pendingSync.includes("notes/n1"));
+});
+
+test("confirmSynced clears a confirmed tombstone", () => {
+  const now = clock(T(10));
+  const store = twoNotes(now, { trackPending: true });
+  store.update((d) => { d.notes = []; });
+  store.confirmSynced([{ key: "notes/n1", updatedAt: T(10) }, { key: "notes/n2", updatedAt: T(10) }]);
+  assert.deepEqual(store.get().pendingSync, []);
+});
+
+test("switchTo isolates keys", () => {
+  const storage = fakeStorage();
+  const store = createStore({ storage, now: clock(T(10)) });
+  store.update((d) => { d.notes.push({ id: "g1", title: "Guest", content: "" }); });
+  const seen = [];
+  store.subscribe((d, meta) => seen.push(meta.source));
+  assert.equal(store.hasSaved(USER_KEY), false);
+  store.switchTo(USER_KEY, { trackPending: true });
+  assert.equal(store.currentKey(), USER_KEY);
+  assert.deepEqual(store.get().notes, []);
+  store.update((d) => { d.notes.push({ id: "u1", title: "Mine", content: "" }); });
+  assert.deepEqual(store.get().pendingSync, ["notes/u1"]);
+  assert.equal(store.hasSaved(USER_KEY), true);
+  store.handleStorageEvent({ key: DATA_KEY, newValue: JSON.stringify(emptyData()) });
+  assert.equal(store.get().notes[0].id, "u1");
+  store.switchTo(DATA_KEY, { trackPending: false });
+  assert.equal(store.get().notes[0].id, "g1");
+  assert.deepEqual(JSON.parse(storage.getItem(DATA_KEY)).pendingSync, []);
+  assert.deepEqual(seen, ["switch", "local", "switch"]);
+});
+
+test("an account key never runs the version 1 conversion", () => {
+  const storage = fakeStorage(v1Fixture());
+  const store = createStore({ storage });
+  assert.ok(store.get().courses.length > 0);
+  store.switchTo(USER_KEY, { trackPending: true });
+  assert.deepEqual(store.get().courses, []);
+});
+
+test("forget removes another saved copy but never the one in use", () => {
+  const storage = fakeStorage();
+  const store = createStore({ storage, now: clock(T(10)) });
+  store.switchTo(USER_KEY, { trackPending: true });
+  store.update((d) => { d.notes.push({ id: "u1", title: "Mine", content: "" }); });
+  assert.equal(store.forget(USER_KEY), false);
+  store.switchTo(DATA_KEY);
+  assert.equal(store.forget(USER_KEY), true);
+  assert.equal(store.hasSaved(USER_KEY), false);
 });

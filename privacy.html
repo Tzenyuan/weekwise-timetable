@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#cff2dd" />
+    <title>Weekwise — Privacy</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <script>
+      // Same theme as the app, when one was chosen on this device.
+      try {
+        const saved = localStorage.getItem("weekwise-theme-v1");
+        const renamed = { peach: "shu", dusk: "sumi", pine: "yoru" };
+        const theme = renamed[saved] || saved;
+        if (["mint", "lemon", "shu", "sumi", "yoru"].includes(theme)) document.body.dataset.theme = theme;
+      } catch {}
+    </script>
+    <main class="privacy-page">
+      <p class="eyebrow">Weekwise</p>
+      <h1>Privacy</h1>
+      <p>Weekwise is a timetable and study planner. It has no ads and no analytics, and it never sells or shares your data.</p>
+
+      <h2>As a guest</h2>
+      <p>Everything you add stays in this browser on this device. Nothing is sent anywhere. Clearing this site's data in your browser removes it.</p>
+
+      <h2>Signed in with Google</h2>
+      <p>Signing in lets your Weekwise data follow you to your other devices. To do that, Weekwise stores:</p>
+      <ul>
+        <li>your Google account id, name, email address and profile picture, used to sign you in and show who is signed in;</li>
+        <li>your Weekwise data: courses, classes, exams, to-dos, notes, focus sessions and semester dates.</li>
+      </ul>
+      <p>It is stored with Google Firebase (Firebase Authentication and Cloud Firestore) and used only for sign-in and sync. Security rules let each account read and write only its own data. A copy also stays in your browser so the app opens offline.</p>
+      <p>Your theme, weekend setting and Pomodoro chime stay on each device and are not uploaded.</p>
+
+      <h2>Deleting your data</h2>
+      <p>Open Weekwise, go to your <a href="./#profile">profile</a> and choose <strong>Delete account</strong>. This deletes your Weekwise data in the cloud and your Google sign-in for Weekwise. Your other signed-in devices sign out. The copy on the device you use stays unless you tick "Remove it from this device"; on other devices, signing out keeps their copy, which you can remove by clearing this site's data in that browser.</p>
+      <p>Signing out alone keeps your cloud data, so you can sign in again later.</p>
+
+      <p><a class="button button-secondary" href="./">Back to Weekwise</a></p>
+    </main>
+  </body>
+</html>
