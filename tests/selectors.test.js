@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { weekBounds, focusMinutes, nextClass, nextClassLabel, comingUp, deleteCourseMessage, noteText, groupNotes, searchNotes, pickOpenNoteId, inSemester, todayClasses, currentOrNextClass, todayLists, examsSoon, focusToday, deadlineLabel, plannedDaysLabel, boardStartWeek, boardWeek, addDays, boardDayLabel, boardHeading, planTargets } from "../js/selectors.js";
+import { weekBounds, focusMinutes, nextClass, nextClassLabel, comingUp, deleteCourseMessage, noteText, groupNotes, searchNotes, pickOpenNoteId, inSemester, todayClasses, currentOrNextClass, todayLists, examsSoon, focusToday, deadlineLabel, plannedDaysLabel, boardStartWeek, boardWeek, addDays, boardDayLabel, boardHeading, planTargets, profileStats } from "../js/selectors.js";
 
 test("weekBounds: Sunday belongs to the week starting the previous Monday", () => {
   const { start, end } = weekBounds(new Date(2026, 11, 20, 23, 59));
@@ -376,4 +376,38 @@ test("planTargets: today or later, not after a future deadline, not already plan
   assert.deepEqual(planTargets(todo({ title: "a", deadline: "2026-12-17", workDays: ["2026-12-16"] }), dates, t), ["2026-12-17"]);
   assert.deepEqual(planTargets(todo({ title: "a", deadline: "2026-12-10" }), dates, t), ["2026-12-16", "2026-12-17", "2026-12-18"]);
   assert.deepEqual(planTargets(todo({ title: "a", done: true }), dates, t), []);
+});
+
+test("profileStats: empty data is all zeros and no exam", () => {
+  assert.deepEqual(profileStats({ courses: [], classes: [], exams: [], todos: [], notes: [], focusSessions: [] }, new Date(2026, 11, 17, 12)), {
+    courses: 0, classesPerWeek: 0, todosDone: 0, todosOpen: 0, notes: 0, focusWeekMinutes: 0, focusTotalMinutes: 0, nextExam: null
+  });
+});
+
+test("profileStats: counts, focus this week vs total, soonest upcoming exam", () => {
+  const data = {
+    courses: [{ id: "c1" }, { id: "c2" }],
+    classes: [{ id: "k1" }, { id: "k2" }, { id: "k3" }],
+    todos: [{ id: "t1", done: true }, { id: "t2", done: false }, { id: "t3", done: false }],
+    notes: [{ id: "n1" }],
+    focusSessions: [
+      { minutes: 25, endedAt: new Date(2026, 11, 16, 10).toISOString() },
+      { minutes: 50, endedAt: new Date(2026, 11, 1, 10).toISOString() }
+    ],
+    exams: [
+      { name: "Old", date: "2026-12-01" },
+      { name: "Bad", date: "not a date" },
+      { name: "Later", date: "2027-01-12" },
+      { name: "Today", date: "2026-12-17" }
+    ]
+  };
+  const s = profileStats(data, new Date(2026, 11, 17, 12));
+  assert.equal(s.courses, 2);
+  assert.equal(s.classesPerWeek, 3);
+  assert.equal(s.todosDone, 1);
+  assert.equal(s.todosOpen, 2);
+  assert.equal(s.notes, 1);
+  assert.equal(s.focusWeekMinutes, 25);
+  assert.equal(s.focusTotalMinutes, 75);
+  assert.deepEqual(s.nextExam, { name: "Today", date: "2026-12-17", daysAway: 0 });
 });

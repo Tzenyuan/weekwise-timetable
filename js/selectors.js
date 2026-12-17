@@ -317,3 +317,30 @@ export function planTargets(todo, dates, today) {
   const planned = Array.isArray(todo.workDays) ? todo.workDays : [];
   return dates.filter((date) => canPlanOn(todo, date, today) && !planned.includes(date));
 }
+
+// Numbers for the profile page. Missing lists count as empty.
+export function profileStats(data, now) {
+  const list = key => Array.isArray(data?.[key]) ? data[key] : [];
+  const todos = list("todos");
+  const today = localDateString(now);
+  let nextExam = null;
+  for (const exam of list("exams")) {
+    if (!parseLocalDate(exam.date)) continue;
+    const daysAway = dayDiff(today, exam.date);
+    if (daysAway < 0) continue;
+    const name = String(exam.name ?? "");
+    if (!nextExam || daysAway < nextExam.daysAway || (daysAway === nextExam.daysAway && name.localeCompare(nextExam.name) < 0)) {
+      nextExam = { name, date: exam.date, daysAway };
+    }
+  }
+  return {
+    courses: list("courses").length,
+    classesPerWeek: list("classes").length,
+    todosDone: todos.filter(t => t.done).length,
+    todosOpen: todos.filter(t => !t.done).length,
+    notes: list("notes").length,
+    focusWeekMinutes: focusMinutes({ focusSessions: list("focusSessions") }, { now }),
+    focusTotalMinutes: list("focusSessions").reduce((sum, s) => sum + (Number.isFinite(s.minutes) ? s.minutes : 0), 0),
+    nextExam
+  };
+}
