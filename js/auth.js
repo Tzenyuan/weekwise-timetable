@@ -10,12 +10,16 @@ function codedError(code, cause) {
   return error;
 }
 
-// Resolves to { auth, api } (api = the firebase-auth module), or rejects with code "not-configured" / "load-failed".
-function loadAuth() {
+// Resolves to { app, auth, api } (api = the firebase-auth module), or rejects with code "not-configured" / "load-failed".
+// js/cloud.js shares this one Firebase app.
+export function loadFirebase() {
   if (!isConfigured()) return Promise.reject(codedError("not-configured"));
   if (!loading) {
     loading = Promise.all([import("../vendor/firebase/firebase-app.js"), import("../vendor/firebase/firebase-auth.js")])
-      .then(([app, api]) => ({ auth: api.getAuth(app.initializeApp(firebaseConfig)), api }))
+      .then(([appModule, api]) => {
+        const app = appModule.initializeApp(firebaseConfig);
+        return { app, auth: api.getAuth(app), api };
+      })
       .catch(error => {
         loading = null; // allow a retry once back online
         throw codedError("load-failed", error);
@@ -24,7 +28,7 @@ function loadAuth() {
   return loading;
 }
 
-const profileOf = user => ({ displayName: user.displayName ?? "", email: user.email ?? "", photoURL: user.photoURL ?? "" });
+export const profileOf = user => ({ uid: user.uid ?? "", displayName: user.displayName ?? "", email: user.email ?? "", photoURL: user.photoURL ?? "" });
 
 export function isConfigured() {
   return firebaseConfig !== null && typeof firebaseConfig === "object";
@@ -33,18 +37,18 @@ export function isConfigured() {
 // Start loading Firebase before the button is pressed: browsers only allow the Google popup
 // if it opens right after the click, with no slow download in between.
 export function preloadAuth() {
-  if (isConfigured()) loadAuth().catch(() => {}); // a failure is reported when the button is pressed
+  if (isConfigured()) loadFirebase().catch(() => {}); // a failure is reported when the button is pressed
 }
 
 export async function signInWithGoogle() {
-  const { auth, api } = await loadAuth();
+  const { auth, api } = await loadFirebase();
   const result = await api.signInWithPopup(auth, new api.GoogleAuthProvider());
   return profileOf(result.user);
 }
 
 export async function signOutGoogle() {
   try {
-    const { auth, api } = await loadAuth();
+    const { auth, api } = await loadFirebase();
     await api.signOut(auth);
   } catch (error) {
     console.warn("Could not reach Firebase to sign out; the device is signed out of WeekWise anyway.", error);
@@ -54,6 +58,24 @@ export async function signOutGoogle() {
 // Calls back with the signed-in user's profile, or null when the Firebase session has ended.
 export async function watchUser(callback) {
   let loaded;
-  try { loaded = await loadAuth(); } catch { return; }
+  try { loaded = await loadFirebase(); } catch { return; }
   loaded.api.onAuthStateChanged(loaded.auth, user => callback(user ? profileOf(user) : null));
+}
+
+// Removes the Firebase sign-in for WeekWise. Firebase asks for a fresh sign-in when the last one is
+// old; then the Google popup opens once and the delete is retried.
+export async function deleteCurrentUser() {
+  const { auth, api } = await loadFirebase();
+  if (!auth.currentUser) return;
+  try {
+    await api.deleteUser(auth.currentUser);
+  } catch (error) {
+    if (error?.code !== "auth/requires-recent-login") throw error;
+    await api.reauthenticateWithPopup(auth.currentUser, new api.GoogleAuthProvider());
+    await api.deleteUser(auth.currentUser);
+  }
+}
+
+export async function currentUid() {
+  try { return (await loadFirebase()).auth.currentUser?.uid ?? null; } catch { return null; }
 }
