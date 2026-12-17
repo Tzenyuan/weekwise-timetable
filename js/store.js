@@ -6,7 +6,9 @@
 import { newId as defaultNewId, localDateString, parseLocalDate, minutes, validTime, validColor, colorForName, escapeHtml } from "./ui.js";
 
 export const DATA_KEY = "weekwise-data-v2";
-export const DATA_VERSION = 3;
+export const DATA_VERSION = 4;
+export const SYNC_TYPES = ["courses", "classes", "exams", "todos", "notes", "focusSessions"];
+const TOMBSTONE_DAYS = 90;
 export const V1_KEYS = {
   classes: "weekwise-courses-v1",
   exams: "weekwise-exams-v1",
@@ -29,6 +31,9 @@ export function emptyData() {
     focusSessions: [],
     openNoteId: null,
     lastFocusCourseId: null,
+    semester: null,
+    deleted: {},
+    pendingSync: [],
   };
 }
 
@@ -74,7 +79,7 @@ function listOf(raw, key) {
   return isObject(raw) && Array.isArray(raw[key]) ? raw[key].filter(isObject) : [];
 }
 
-export function normalizeData(raw) {
+export function normalizeData(raw, { now = () => new Date() } = {}) {
   const data = emptyData();
   if (!isObject(raw)) return data;
 
@@ -94,6 +99,7 @@ export function normalizeData(raw) {
       credits: cleanCredits(c.credits),
       focusGoalHours: cleanGoal(c.focusGoalHours),
       createdAt: str(c.createdAt),
+      updatedAt: str(c.updatedAt),
     });
   }
   const ref = (id) => (typeof id === "string" && courseIds.has(id) ? id : null);
@@ -111,6 +117,7 @@ export function normalizeData(raw) {
       day: k.day,
       start: k.start,
       end: k.end,
+      updatedAt: str(k.updatedAt),
     });
   }
 
@@ -119,7 +126,7 @@ export function normalizeData(raw) {
 
   for (const e of listOf(raw, "exams")) {
     if (!fresh("e", e.id) || typeof e.name !== "string" || !e.name.trim()) continue;
-    data.exams.push({ id: e.id, name: e.name, date: str(e.date), courseId: ref(e.courseId) });
+    data.exams.push({ id: e.id, name: e.name, date: str(e.date), courseId: ref(e.courseId), updatedAt: str(e.updatedAt) });
   }
   for (const t of listOf(raw, "todos")) {
     if (!fresh("t", t.id) || typeof t.title !== "string" || !t.title.trim()) continue;
@@ -132,6 +139,7 @@ export function normalizeData(raw) {
       courseId: ref(t.courseId),
       workDays,
       doneOn: isRealDate(t.doneOn) ? t.doneOn : null,
+      updatedAt: str(t.updatedAt),
     });
   }
   for (const n of listOf(raw, "notes")) {
@@ -147,12 +155,62 @@ export function normalizeData(raw) {
   }
   for (const f of listOf(raw, "focusSessions")) {
     if (!fresh("f", f.id) || typeof f.minutes !== "number" || !Number.isFinite(f.minutes) || f.minutes <= 0) continue;
-    data.focusSessions.push({ id: f.id, courseId: ref(f.courseId), minutes: f.minutes, endedAt: str(f.endedAt) });
+    data.focusSessions.push({ id: f.id, courseId: ref(f.courseId), minutes: f.minutes, endedAt: str(f.endedAt), updatedAt: str(f.updatedAt) });
   }
 
   data.openNoteId = data.notes.some((n) => n.id === raw.openNoteId) ? raw.openNoteId : null;
   data.lastFocusCourseId = ref(raw.lastFocusCourseId);
+
+  // Tombstones: "<type>/<id>" -> ISO deletion time. Old ones are forgotten; a tombstone at or
+  // after an item's last edit removes that item.
+  const oldest = now().getTime() - TOMBSTONE_DAYS * 86400000;
+  if (isObject(raw.deleted)) {
+    for (const [key, when] of Object.entries(raw.deleted)) {
+      const ms = typeof when === "string" ? Date.parse(when) : NaN;
+      if (key.includes("/") && Number.isFinite(ms) && ms >= oldest) data.deleted[key] = when;
+    }
+  }
+  for (const type of SYNC_TYPES) {
+    data[type] = data[type].filter((item) => {
+      const gone = data.deleted[`${type}/${item.id}`];
+      return !gone || (item.updatedAt !== "" && Date.parse(item.updatedAt) > Date.parse(gone));
+    });
+  }
+  if (data.openNoteId && !data.notes.some((n) => n.id === data.openNoteId)) data.openNoteId = null;
+  data.semester = cleanSemester(raw.semester);
+  if (data.semester) data.semester.updatedAt = str(raw.semester.updatedAt);
+  data.pendingSync = Array.isArray(raw.pendingSync) ? [...new Set(raw.pendingSync.filter(nonEmptyStr))].sort() : [];
+  if (nonEmptyStr(raw.migratedAt)) data.migratedAt = raw.migratedAt;
   return data;
+}
+
+function cleanSemester(value) {
+  if (!isObject(value) || !isRealDate(value.start) || !Number.isInteger(value.weeks) || value.weeks < 1 || value.weeks > 52) return null;
+  return { start: value.start, weeks: value.weeks };
+}
+
+export function setSemester(data, fields) {
+  const clean = cleanSemester(fields);
+  if (!clean) return { ok: false, error: "invalid-semester" };
+  data.semester = { ...clean, updatedAt: data.semester?.updatedAt ?? "" };
+  return { ok: true };
+}
+
+// Version 3 -> 4: every item gets an edit time (the migration time when it had none, also kept as
+// migratedAt so sync can tell it from a real edit) and the semester setting moves into the data.
+export function migrateToV4(data, { now = () => new Date(), legacySemester = null } = {}) {
+  const stamp = now().toISOString();
+  const out = structuredClone(data);
+  let stamped = false;
+  for (const type of SYNC_TYPES) for (const item of out[type]) if (!item.updatedAt) { item.updatedAt = stamp; stamped = true; }
+  if (!out.semester) {
+    const semester = cleanSemester(legacySemester);
+    out.semester = semester ? { ...semester, updatedAt: stamp } : null;
+    stamped ||= Boolean(semester);
+  }
+  if (stamped && !out.migratedAt) out.migratedAt = stamp;
+  out.version = 4;
+  return out;
 }
 
 function courseFields(fields, name) {
@@ -352,6 +410,7 @@ export function createStore({
   markdownToHtml, // used by the v1 migration
   onOldVersion = () => {},
   onNewerVersion = () => {}, // the saved data came from a newer WeekWise: the store is now read-only
+  legacySemester = () => null, // the old weekwise-semester-v1 setting, copied in by the version 4 migration
 } = {}) {
   const listeners = new Set();
   let readOnly = false;
@@ -362,7 +421,17 @@ export function createStore({
       readOnly = true;
       onNewerVersion();
     }
-    return normalizeData(parsed);
+    const clean = normalizeData(parsed, { now });
+    return needsV4(parsed) ? toV4(clean) : clean;
+  }
+  const needsV4 = (parsed) => !isObject(parsed) || typeof parsed.version !== "number" || parsed.version < 4;
+  function toV4(data) {
+    let legacy = null;
+    try { legacy = legacySemester(); } catch { legacy = null; }
+    return migrateToV4(data, { now, legacySemester: legacy });
+  }
+  function trySave(data) {
+    try { storage.setItem(DATA_KEY, JSON.stringify(data)); } catch { /* retried on the next update */ }
   }
 
   function load() {
@@ -373,12 +442,8 @@ export function createStore({
       return emptyData();
     }
     if (raw === null || raw === undefined) {
-      const converted = migrateV1((key) => storage.getItem(key), { newId, now, markdownToHtml });
-      try {
-        storage.setItem(DATA_KEY, JSON.stringify(converted));
-      } catch {
-        // Not saved; the converted data still works in memory and is retried on the next update.
-      }
+      const converted = toV4(migrateV1((key) => storage.getItem(key), { newId, now, markdownToHtml }));
+      trySave(converted); // if not saved, the converted data still works in memory
       return converted;
     }
     let parsed;
@@ -393,7 +458,9 @@ export function createStore({
       }
       return emptyData();
     }
-    return fromSaved(parsed);
+    const loaded = fromSaved(parsed);
+    if (needsV4(parsed)) trySave(loaded);
+    return loaded;
   }
 
   let state = load();
@@ -410,7 +477,7 @@ export function createStore({
       if (readOnly) return false;
       const draft = structuredClone(state);
       mutator(draft, { newId, now });
-      state = normalizeData(draft);
+      state = normalizeData(draft, { now });
       let saved = true;
       try {
         storage.setItem(DATA_KEY, JSON.stringify(state));
