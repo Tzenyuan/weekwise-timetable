@@ -33,10 +33,12 @@ Weekwise is a lightweight weekly timetable and study planner that runs directly 
 - Hear an optional, more prominent Pomodoro ringtone; preview it before starting a session.
 - Choose from five neo-brutalist themes: three light (Mint, Lemon, and Shu, a Japanese stationery theme in indigo and vermilion) and two ink-wash dark themes (Sumi, warm graphite, and Yoru, night blue).
 - Get a notice if another tab is still running an older version of Weekwise.
+- Meet an animated **welcome page** on first visit: **Sign in with Google** or **Continue as guest**. Guests use everything as before, with data only on this device; existing users go straight in as guests and can sign in from the header later.
+- Open your **profile** from the header to see your Google name, email and picture (or that you're a guest) and a summary: courses, classes per week, to-dos done and open, notes, focus time this week and in total, and the next exam. Sign out from there. Syncing between devices is not available yet; signing in does not move or change your data.
 
 ## Architecture
 
-Weekwise is a static app with no account system, build step, or third-party JavaScript dependencies. Its data stays in the user's browser. The code is split into native ES modules loaded with `<script type="module" src="js/main.js">`.
+Weekwise is a static app with no build step. Its data stays in the user's browser. The only third-party code is vendored: KaTeX for math and the Firebase Auth SDK for optional Google sign-in, which is loaded only when someone signs in. The code is split into native ES modules loaded with `<script type="module" src="js/main.js">`.
 
 - `index.html` contains the page structure and form controls.
 - `styles.css` provides the neo-brutalist design, responsive layouts, themes, and print styles.
@@ -54,6 +56,12 @@ Weekwise is a static app with no account system, build step, or third-party Java
 | `js/study.js` | Exams, to-dos, Pomodoro with the "Studying:" picker and focus recording |
 | `js/courses.js` | Courses tab, course form, course page |
 | `js/notes.js` | Notes list, search, open note, course tag, downloads, delete |
+| `js/account.js` | Account preference rules (pure): guest or Google, which screen opens first, avatar |
+| `js/auth.js` | The only module that talks to Firebase; loads it on demand for Google sign-in and sign-out |
+| `js/autherrors.js` | Plain-language sign-in error messages (pure) |
+| `js/firebase-config.js` | Firebase web config; `null` until a project is set up (sign-in then says it isn't set up) |
+| `js/welcome.js` | Animated welcome page |
+| `js/profile.js` | Profile page and the header account button (`#profile`) |
 
 ### Saved data
 
@@ -73,13 +81,24 @@ All course data lives in one `localStorage` key, `weekwise-data-v2`, owned only 
 }
 ```
 
-Settings keep their own small keys: `weekwise-theme-v1`, `weekwise-weekends-v1`, `weekwise-semester-v1`, and `weekwise-pomodoro-chime-v1`. The version 1 keys (`weekwise-courses-v1`, `weekwise-exams-v1`, `weekwise-todos-v1`, `weekwise-notes-v1`) are read once to convert existing data and are never written or deleted afterwards.
+Settings keep their own small keys: `weekwise-theme-v1`, `weekwise-weekends-v1`, `weekwise-semester-v1`, and `weekwise-pomodoro-chime-v1`. `weekwise-account-v1` records whether this device chose guest or Google, with the Google name, email and picture cached so the header works offline; it holds no WeekWise data. The version 1 keys (`weekwise-courses-v1`, `weekwise-exams-v1`, `weekwise-todos-v1`, `weekwise-notes-v1`) are read once to convert existing data and are never written or deleted afterwards.
 
 If `weekwise-data-v2` cannot be read, its text is first copied to `weekwise-data-v2-corrupt-<time>` and the app starts empty. If it was saved by a newer version (`version` above 2), the app shows it read-only with a notice and saves nothing until the page is reloaded on the newer version.
 
 ## Run locally
 
 Serve the repository directory with any static HTTP server and open it in a current browser; this gives browser storage a consistent origin. For example, `python -m http.server 5173` and then open `http://localhost:5173`. GitHub Pages hosts the deployed version at [tzenyuan.github.io/weekwise-timetable](https://tzenyuan.github.io/weekwise-timetable/).
+
+### Setting up Google sign-in
+
+Sign-in needs a Firebase project (free):
+
+1. Create a project in the [Firebase console](https://console.firebase.google.com/).
+2. Authentication → Sign-in method → enable **Google** and choose a support email.
+3. Authentication → Settings → Authorised domains: make sure `localhost` and your GitHub Pages domain are listed.
+4. Project settings → Your apps → add a **Web app**, copy its config object, and paste it into `js/firebase-config.js` in place of `null`.
+
+The config values are public by design. Until it is filled in, the app works as guest-only.
 
 Run the unit tests (store, conversion, selectors, highlighter and helpers) with Node's built-in test runner; there are no dependencies to install:
 
@@ -100,7 +119,8 @@ Unit tests cover the logic. Check the screens in a current desktop browser, and 
 7. In a note, insert a code block, pick a language, and type code with indentation. Check the colouring, that Tab indents, that Enter keeps indentation, that Ctrl+Enter leaves the block, and that the block survives a reload and appears as a fenced block in the Markdown download.
 8. Export a PDF and open the `.ics` file in a text editor. For calendar-export edge cases, use a long course name and venue containing commas and semicolons, include non-English text, and choose an end date near the end of the semester. Check that text is preserved, special characters are escaped, long lines are folded, recurring events stop at the chosen date, and classes after it are excluded.
 9. Open Weekwise in two tabs and confirm a change in one appears in the other. To check the old-version notice, open the browser console in one tab and run `localStorage.setItem("weekwise-exams-v1", "[]")` while another tab is open (the storage event only reaches other tabs): the notice appears in the other tab, and Dismiss hides it until the next such change. This overwrites version 1 exams, so only try it with throwaway data.
-10. Import the `.ics` file into a calendar app to verify its display and recurrence. This final import depends on the calendar application and is not performed automatically by Weekwise.
+10. Clear site data and reload: the welcome page animates (about 2 seconds; a click skips it without choosing a button). Continue as guest, reload, and confirm it doesn't come back. With saved data and no `weekwise-account-v1` key, the app opens straight in as a guest. Sign in with Google (or, without a Firebase config, check the "isn't set up yet" message), open the profile from the header, check the stats, and sign out: the welcome page returns and the data is unchanged. Sign out in one tab and confirm another open tab shows the welcome page.
+11. Import the `.ics` file into a calendar app to verify its display and recurrence. This final import depends on the calendar application and is not performed automatically by Weekwise.
 
 ## Known limitations
 
@@ -108,7 +128,7 @@ Unit tests cover the logic. Check the screens in a current desktop browser, and 
 - PDF export uses the browser's print dialog; choose “Save as PDF” there.
 - Calendar import and display can vary between calendar applications. The `.ics` export is a recurring schedule, not a connection that syncs future edits.
 - Underlined text in `.md` exports uses the widely supported inline HTML `<u>` tag because standard Markdown has no underline syntax.
-- Weekwise does not have accounts, cloud backup, notifications, or collaboration.
+- Google sign-in does not sync or back up data yet; there is no cloud backup, notifications, or collaboration.
 - Old-version tabs: a tab opened before the update (or a cached copy) keeps running the old code and saving to the version 1 keys, which the new version no longer reads. The new version shows a notice when it detects such a change, but does not merge it. Rolling back to the old version brings back the version 1 data as it was at conversion time, plus any edits made in old tabs; anything created only in the new version (courses, multiple notes, focus time) is not visible to the old version.
 - Newer-version data: if a newer WeekWise has saved the data, this version only displays it and keeps nothing you change. Unreadable saved data is kept in a `weekwise-data-v2-corrupt-<time>` key but is not repaired or restored automatically.
 

@@ -36,7 +36,11 @@ New rules go in `store.js`/`selectors.js` with tests in `tests/`; screen modules
 
 ### Notes content
 
-Notes are stored as sanitised HTML. Code blocks and math are stored as source, not rendered output: math is `<span data-math>` (inline) / `<div data-math-display>` holding LaTeX, rendered at view time by the vendored KaTeX in `vendor/katex/` (a plain `<script>`, global `katex`; the only third-party code, kept offline). Markdown export turns these back into fenced blocks and `$…$` / `$$…$$`.
+Notes are stored as sanitised HTML. Code blocks and math are stored as source, not rendered output: math is `<span data-math>` (inline) / `<div data-math-display>` holding LaTeX, rendered at view time by the vendored KaTeX in `vendor/katex/` (a plain `<script>`, global `katex`, kept offline). Markdown export turns these back into fenced blocks and `$…$` / `$$…$$`.
+
+### Sign-in
+
+Optional Google sign-in via Firebase Auth, vendored in `vendor/firebase/` and loaded **only** through `js/auth.js` with dynamic `import()`, so guests and offline starts never need it. `js/firebase-config.js` is `null` until a project is set up. The `weekwise-account-v1` preference (rules in `js/account.js`) records guest/Google per device; signing in does not touch WeekWise data. Sync is a later phase (see `docs/superpowers/specs/2026-12-17-google-sign-in-design.md`).
 
 ### Security
 
