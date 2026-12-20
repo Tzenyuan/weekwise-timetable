@@ -435,7 +435,31 @@
               <p class="course-empty-copy">Universities grade differently, so nothing is worked out until you confirm yours.</p>
               <div class="course-empty-actions"><a class="button button-primary" href="#grades/settings">Open Settings</a></div>
             </div>
-            <div id="grades-summary" hidden></div>
+            <div class="grade-stack" id="grades-summary" hidden>
+              <div class="grade-figures" id="grade-figures"></div>
+              <section class="dash-box" id="finish-panel" aria-labelledby="finish-title" hidden></section>
+              <section class="dash-box" aria-labelledby="grade-courses-title">
+                <div class="grade-box-head">
+                  <h2 id="grade-courses-title">This semester's courses</h2>
+                  <button class="button button-secondary" id="finish-button" type="button" aria-controls="finish-panel">Finish semester</button>
+                </div>
+                <div class="dash-rows" id="grade-courses"></div>
+                <div class="grade-left-out" id="grade-left-out" hidden>
+                  <h3>Not counted yet</h3>
+                  <ul id="grade-left-out-list"></ul>
+                </div>
+              </section>
+              <section class="dash-box" aria-labelledby="grade-target-title">
+                <h2 id="grade-target-title">What do I need?</h2>
+                <form id="grade-target-form" novalidate>
+                  <label class="grade-field grade-target-field" for="grade-target">Target CGPA
+                    <input class="grade-input" id="grade-target" type="number" min="0" step="any" inputmode="decimal" placeholder="e.g. 3.5" />
+                  </label>
+                </form>
+                <p class="form-error" id="grade-target-error" role="alert"></p>
+                <p class="marks-need" id="grade-target-need" role="status" hidden></p>
+              </section>
+            </div>
           </div>
 
           <div id="grades-past" hidden></div>
