@@ -591,6 +591,17 @@ a.dash-row { text-decoration: none; }
 .chart-value.is-above { fill: var(--ink); }
 .chart-hover { fill: transparent; }
 .chart-hover:hover { fill: color-mix(in srgb, var(--pop) 22%, transparent); }
+#finish-panel { scroll-margin-top: 16px; }
+.finish-name { max-width: 320px; margin-bottom: 16px; }
+.finish-row {
+  display: grid; grid-template-columns: 110px minmax(0, 200px) minmax(0, 1fr); gap: 10px 14px; align-items: end;
+  min-width: 0; margin: 0 0 16px; padding: 12px 0 0; border: 0; border-top: var(--bw-sm) solid var(--line);
+}
+.finish-row legend { float: left; width: 100%; grid-column: 1 / -1; padding: 0; font-size: 16px; }
+.finish-row .finish-note { margin: 0; align-self: center; }
+.finish-note.is-problem { color: var(--danger); font-weight: 700; }
+.finish-row .past-check, .finish-row .scale-row-error { grid-column: 1 / -1; }
+.grade-input:disabled { opacity: .45; }
 .dash-marks { grid-column: 1 / -1; }
 .marks-summary { margin: 0 0 10px; font-size: 22px; font-weight: 900; font-stretch: var(--wide); letter-spacing: -.4px; line-height: 1.25; }
 .mark-score { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 8px; }
@@ -1098,6 +1109,8 @@ body {
   .app-tab { padding: 10px 4px; font-size: 12px; }
   .grade-figures { grid-template-columns: 1fr; gap: 16px; }
   .marks-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .finish-row { grid-template-columns: 90px minmax(0, 1fr); }
+  .finish-row .finish-note { grid-column: 1 / -1; }
   .past-wide { grid-column: 1 / -1; }
   .marks-name, .marks-exam, .marks-exam + .grade-field { grid-column: 1 / -1; }
   .course-form-panel .field-row { grid-template-columns: 1fr; gap: 0; }

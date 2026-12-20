@@ -6,6 +6,7 @@ import { setGpaPlan } from "./store.js";
 import { el, numberText, showError } from "./dom.js";
 import { initGradeSettings, renderGradeSettings } from "./gradesettings.js";
 import { initPastGrades, renderPastGrades } from "./pastgrades.js";
+import { initFinishSemester } from "./finishsemester.js";
 
 const $ = (id) => document.getElementById(id);
 const SECTIONS = ["overview", "past", "settings"];
@@ -123,5 +124,6 @@ export function init(context) {
   // These subscribe before this module, so switching accounts clears their drafts before the redraw.
   initGradeSettings(context);
   initPastGrades(context);
+  initFinishSemester(context);
   store.subscribe((next) => { data = next; render(); });
 }

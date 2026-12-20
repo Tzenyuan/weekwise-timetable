@@ -437,7 +437,21 @@
             </div>
             <div class="grade-stack" id="grades-summary" hidden>
               <div class="grade-figures" id="grade-figures"></div>
-              <section class="dash-box" id="finish-panel" aria-labelledby="finish-title" hidden></section>
+              <section class="dash-box" id="finish-panel" aria-labelledby="finish-title" hidden>
+                <h2 id="finish-title">Finish semester</h2>
+                <form id="finish-form" novalidate>
+                  <label class="grade-field finish-name" for="finish-name">Semester name
+                    <input class="grade-input" id="finish-name" type="text" maxlength="60" placeholder="e.g. Year 1 Sem 1" autocomplete="off" />
+                  </label>
+                  <div id="finish-rows"></div>
+                  <p class="grade-hint">Removing a course deletes its classes. Its exams, to-dos, notes and focus time stay without a course. Courses you keep start again with no marks.</p>
+                  <p class="form-error" id="finish-error" role="alert"></p>
+                  <div class="course-form-actions">
+                    <button class="button button-primary" type="submit">Save semester</button>
+                    <button class="button button-secondary" type="button" id="finish-cancel">Cancel</button>
+                  </div>
+                </form>
+              </section>
               <section class="dash-box" aria-labelledby="grade-courses-title">
                 <div class="grade-box-head">
                   <h2 id="grade-courses-title">This semester's courses</h2>
