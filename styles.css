@@ -504,6 +504,36 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .dash-goal-fill { height: 100%; width: 0; background: var(--course-color, var(--accent)); transition: width .4s ease-out; }
 .dash-goal-label { margin: 8px 0 0; font-size: 13px; font-weight: 700; }
 
+/* ---------- grades ---------- */
+.grade-sections { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 26px; }
+.grade-sections a {
+  padding: 8px 14px; border: var(--bw-sm) solid var(--line); background: var(--paper); color: var(--ink);
+  font-size: 13px; font-weight: 800; text-decoration: none;
+}
+.grade-sections a:hover, .grade-sections a[aria-current] { background: var(--pop); color: var(--pop-ink); }
+.grade-sections a[aria-current] { box-shadow: 2px 2px 0 var(--shadow-color); }
+.grade-hint { margin: 0 0 14px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.grade-input {
+  width: 100%; min-width: 0; height: 42px; padding: 0 11px; border: var(--bw-sm) solid var(--line); border-radius: 0; outline: none;
+  background: var(--paper); color: var(--ink); font-size: 14px;
+}
+.grade-input:focus { box-shadow: 3px 3px 0 var(--accent); }
+.grade-input[aria-invalid] { border-color: var(--danger); }
+.grade-field { display: grid; gap: 6px; font-size: 13px; font-weight: 700; }
+.grade-icon-button {
+  width: 42px; height: 42px; flex: 0 0 auto; padding: 0; border: var(--bw-sm) solid var(--line); background: var(--paper); color: var(--ink);
+  font-size: 17px; font-weight: 900; line-height: 1;
+}
+.grade-icon-button:hover:not(:disabled) { background: var(--pop); color: var(--pop-ink); }
+.grade-icon-button:disabled { opacity: .35; cursor: default; }
+.grade-settings { max-width: 620px; }
+.grade-settings .grade-field { max-width: 180px; margin-bottom: 18px; }
+.grade-settings .grade-hint:not(:first-of-type) { margin-top: 16px; }
+.scale-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) 42px; gap: 8px; margin-bottom: 8px; }
+.scale-head { margin-bottom: 6px; font-size: 12px; font-weight: 800; }
+.scale-row-error { grid-column: 1 / -1; margin: 0 0 4px; color: var(--danger); font-size: 12px; font-weight: 700; }
+.scale-row-error:empty { display: none; }
+
 /* ---------- notes ---------- */
 .notes-hero { align-items: end; }
 .notes-save-status {
@@ -953,8 +983,8 @@ body {
   .topbar-right { gap: 12px; }
   .auto-save { font-size: 0; gap: 0; }
   .theme-picker label { display: none; }
-  .app-tabs { width: 100%; gap: 8px; }
-  .app-tab { min-width: 0; flex: 1; padding: 10px 8px; font-size: 13px; }
+  .app-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; gap: 8px; }
+  .app-tab { min-width: 0; padding: 10px 8px; font-size: 13px; }
   .hero { padding: 30px 0 22px; }
   .sidebar { grid-template-columns: 1fr; }
   .schedule-toolbar { padding: 10px 14px; flex-wrap: wrap; }

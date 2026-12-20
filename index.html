@@ -41,6 +41,7 @@
         <button class="app-tab" id="today-tab" type="button" role="tab" aria-controls="today-page" aria-selected="true">Today</button>
         <button class="app-tab" id="planner-tab" type="button" role="tab" aria-controls="planner-page" aria-selected="false">Timetable</button>
         <button class="app-tab" id="courses-tab" type="button" role="tab" aria-controls="courses-page" aria-selected="false">Courses</button>
+        <button class="app-tab" id="grades-tab" type="button" role="tab" aria-controls="grades-page" aria-selected="false">Grades</button>
         <button class="app-tab" id="study-tab" type="button" role="tab" aria-controls="study-page" aria-selected="false">Study hub</button>
         <button class="app-tab" id="notes-tab" type="button" role="tab" aria-controls="notes-page" aria-selected="false">Notes</button>
       </nav>
@@ -367,6 +368,49 @@
                 <div class="dash-goal-bar" id="dash-goal-bar" role="progressbar" aria-label="Weekly focus goal" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="dash-goal-fill" id="dash-goal-fill"></div></div>
                 <p class="dash-goal-label" id="dash-goal-label"></p>
               </div>
+            </section>
+          </div>
+        </section>
+
+        <section class="app-page" id="grades-page" role="tabpanel" aria-labelledby="grades-tab" hidden>
+          <div class="hero">
+            <div>
+              <p class="eyebrow">Where you stand</p>
+              <h1>Grades</h1>
+            </div>
+          </div>
+          <nav class="grade-sections" aria-label="Grades sections">
+            <a id="grades-overview-link" href="#grades">Overview</a>
+            <a id="grades-past-link" href="#grades/past">Past semesters</a>
+            <a id="grades-settings-link" href="#grades/settings">Settings</a>
+          </nav>
+
+          <div id="grades-overview">
+            <div class="course-empty" id="grades-setup" hidden>
+              <p class="course-empty-title">Set your grading scale to see your GPA.</p>
+              <p class="course-empty-copy">Universities grade differently, so nothing is worked out until you confirm yours.</p>
+              <div class="course-empty-actions"><a class="button button-primary" href="#grades/settings">Open Settings</a></div>
+            </div>
+            <div id="grades-summary" hidden></div>
+          </div>
+
+          <div id="grades-past" hidden></div>
+
+          <div id="grades-settings" hidden>
+            <section class="dash-box grade-settings" aria-labelledby="gs-title">
+              <h2 id="gs-title">Grading scale</h2>
+              <p class="grade-hint" id="gs-example">This is an example. Change it to match your university.</p>
+              <form id="gs-form" novalidate>
+                <label class="grade-field" for="gs-max">Maximum GPA
+                  <input class="grade-input" id="gs-max" type="number" min="0" max="100" step="any" inputmode="decimal" />
+                </label>
+                <div class="scale-row scale-head" aria-hidden="true"><span>Letter</span><span>From %</span><span>Points</span><span></span></div>
+                <div id="gs-rows"></div>
+                <button class="dash-add" id="gs-add" type="button">+ Add grade</button>
+                <p class="grade-hint">Pass, Fail (not counted) and Withdrawn are always available and never affect your GPA.</p>
+                <p class="form-error" id="gs-error" role="alert"></p>
+                <button class="button button-primary" type="submit">Save my scale</button>
+              </form>
             </section>
           </div>
         </section>
