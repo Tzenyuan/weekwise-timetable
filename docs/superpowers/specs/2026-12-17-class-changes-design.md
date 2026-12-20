@@ -103,10 +103,10 @@ Whichever store is used, the core of the work is the same: **one pure selector a
 
 Rules, in order:
 
-1. Outside the semester (when one is set), or in a break week: nothing.
-2. Otherwise: usual classes for the weekday, with their change for that date applied, plus classes changed onto this date.
+1. Outside the semester (when one is set), or in a break week: no usual classes.
+2. Otherwise: usual classes for the weekday, with their change for that date applied. Classes changed onto this date are added, as described below.
 
-A change still applies on its `newDate` even if that date falls in a break week, because the student asked for it. With Monday–Sunday semester weeks, this only happens when the class is moved to a day of week 1 before the semester start; it shows anyway.
+A change counts only when its usual `date` is a teaching day. So if a week is marked as a break after one of its classes was changed, the break wins and nothing shows; un-marking it brings the change back. A class moved to a day of week 1 before the semester start still shows there.
 
 Readers move onto it:
 
@@ -149,9 +149,9 @@ Per class:
 ### Sync (`sync.js`)
 
 - `classChanges` gets an `ID_PREFIX` entry. Change items are new in version 5, so they never carry the conversion stamp and are never copied under "keep both". They merge per item, and the later edit wins. If keep-both copies a **class** under a new id, its one-week changes stay with the original class id and are not duplicated onto the copy, which avoids two "Cancelled" cards in one slot.
-- **Stray changes are deleted, not just hidden.** After a merge or download, any change whose class is gone, or whose `date` no longer falls on the class's day (the day was edited on another device), gets a tombstone and is queued for upload, the same way course folding queues its changes. This keeps the cloud copy from returning on every download, and stops old cancellations coming back if the day is later set back.
+- **Stray changes are deleted, not just hidden.** A change whose class simply hasn't arrived yet is left alone, because large uploads arrive in parts. Otherwise, after a merge or download, any change whose class was deleted (has a tombstone), or whose `date` no longer falls on the class's day (the day was edited on another device), gets a tombstone and is queued for upload, the same way course folding queues its changes. This keeps the cloud copy from returning on every download, and stops old cancellations coming back if the day is later set back.
 - Course folding already rewrites `courseId` on classes. Changes point to classes, not courses, so they need nothing extra.
-- An older WeekWise (version 4) on another device ignores the unknown `classChanges` docs. If it edits the semester it will drop `breaks`; the existing "newer version" notice covers this.
+- An older WeekWise (version 4) on another device ignores the unknown `classChanges` docs. If it edits the semester dates, the breaks are lost and must be picked again. This only lasts until that device reloads WeekWise and gets the new version.
 
 ## Left to the builder
 
