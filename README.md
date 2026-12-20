@@ -23,10 +23,13 @@ Weekwise is a lightweight weekly timetable and study planner that runs directly 
 - Plan the week on the **This week** board on the Today tab: drag a to-do onto a day, or tap it and tap a day, or use the keyboard, to pick the days you will work on it. A to-do can have no deadline and can be planned on several days; days with 4 or more unfinished to-dos are marked busy. Planned days also show in the Study Hub and on course pages.
 - Keep a **Courses** tab with every course (name, optional code, instructor and credits), its next class and its open to-dos. Matching course names, ignoring capital letters and surrounding spaces, always reach the same course.
 - Open a **course page** that gathers the course's classes, upcoming exams and unfinished to-dos, notes, and focus time this week, with an optional weekly focus goal in hours.
+- Keep your **marks** on each course page: quizzes, assignments and exams with a weight and a score, the total and letter so far, and what you need on the rest to reach a target grade.
+- Open a **Grades** tab for this semester's GPA, your CGPA and a projected CGPA, on **your own grading scale** (maximum GPA, letters, minimum marks and points). It shows which courses are left out and why, and the GPA you need this semester to reach a target CGPA. Marks are never rounded up to reach a grade.
+- Add **past semesters** course by course, or just your CGPA and credits so far, and see your progress as a chart. **Finish semester** saves this semester's results permanently, then lets you remove the courses; Undo is there for 15 seconds. Grades show only in the Grades tab and on course pages.
 - Write **many notes**, each with a title, an optional course tag, search across titles and text (including code blocks), and notes grouped by course. Delete asks first.
 - Link exams, to-dos, classes, notes and Pomodoro focus time to courses. Deleting a course keeps its exams, to-dos, notes and focus history, which become unassigned; its classes are deleted.
 - Automatically save courses, classes, exams, to-dos, notes, focus time and theme settings in the browser. Data from the earlier single-note version is converted automatically on first load.
-- Sign in with Google to sync courses, classes, exams, to-dos, notes, focus time and semester dates across your devices, live and offline-safe. Guests keep everything on one device. The header shows *Synced*, *Syncing…* or *Offline — changes will sync*. The first sign-in on a device that already has guest data asks once: **Merge both**, **Use account data** or **Use this device's data**. See [privacy](privacy.html) for what is stored.
+- Sign in with Google to sync courses, classes, exams, to-dos, notes, focus time, marks, grades and semester dates across your devices, live and offline-safe. Guests keep everything on one device. The header shows *Synced*, *Syncing…* or *Offline — changes will sync*. The first sign-in on a device that already has guest data asks once: **Merge both**, **Use account data** or **Use this device's data**. See [privacy](privacy.html) for what is stored.
 - Set a semester start date and length to see semester progress.
 - Export the timetable as a printable PDF or a recurring iCalendar (`.ics`) file. The calendar file stops at the end of the semester or on an earlier date you choose, leaves out cancelled classes and break weeks, and includes one-week changes.
 - Use the Study Hub for exam countdowns, a Pomodoro timer with a "Studying:" course picker, and deadline-based tasks.
@@ -48,7 +51,7 @@ Weekwise is a static app with no build step. A guest's data stays in their brows
 
 | Module | Responsibility |
 |---|---|
-| `js/main.js` | Entry point: creates the store, hash routing (`#today`, `#timetable`, `#courses`, `#courses/<id>`, `#study-hub`, `#notes`, `#profile`), theme picker, old-version notice, start-up account flow |
+| `js/main.js` | Entry point: creates the store, hash routing (`#today`, `#timetable`, `#courses`, `#courses/<id>`, `#grades`, `#grades/past`, `#grades/settings`, `#study-hub`, `#notes`, `#profile`), theme picker, old-version notice, start-up account flow |
 | `js/ui.js` | Shared DOM-free helpers: dates, time formatting, colour palette, ids |
 | `js/highlight.js` | Language table and `highlightCode` (pure) |
 | `js/store.js` | Data shape, validation, conversion from older versions, data operations, one-week class changes, change tracking, `createStore` (guest or account copy) |
@@ -67,6 +70,13 @@ Weekwise is a static app with no build step. A guest's data stays in their brows
 | `js/ical.js` | The text of the `.ics` calendar file (pure) |
 | `js/study.js` | Exams, to-dos, Pomodoro with the "Studying:" picker and focus recording |
 | `js/courses.js` | Courses tab, course form, course page |
+| `js/gradecalc.js` | Every grade calculation (pure): scale rules, course totals, GPA, targets, chart positions and their wording |
+| `js/marks.js` | Marks card on the course page |
+| `js/grades.js` | Grades tab and its Overview |
+| `js/gradesettings.js` | Grades → Settings: the grading scale |
+| `js/pastgrades.js` | Grades → Past semesters: starting CGPA, past courses, chart |
+| `js/finishsemester.js` | Finish semester review and Undo |
+| `js/dom.js` | Small DOM helpers shared by the grade screens |
 | `js/notes.js` | Notes list, search, open note, course tag, downloads, delete |
 | `js/account.js` | Account preference rules (pure): guest or Google, which screen opens first, avatar |
 | `js/auth.js` | Loads Firebase on demand; Google sign-in, sign-out and deleting the sign-in |
@@ -77,11 +87,11 @@ Weekwise is a static app with no build step. A guest's data stays in their brows
 
 ### Saved data
 
-A guest's data lives in one `localStorage` key, `weekwise-data-v2`; each signed-in account has its own copy in `weekwise-data-v2-user-<uid>` (kept after sign-out, shown only to that account). Both are owned only by `js/store.js`. Every change goes through the store, which validates it, stamps the changed items, saves it, and tells the screens to redraw. Its shape (version 5):
+A guest's data lives in one `localStorage` key, `weekwise-data-v2`; each signed-in account has its own copy in `weekwise-data-v2-user-<uid>` (kept after sign-out, shown only to that account). Both are owned only by `js/store.js`. Every change goes through the store, which validates it, stamps the changed items, saves it, and tells the screens to redraw. Its shape (version 6):
 
 ```json
 {
-  "version": 5,
+  "version": 6,
   "courses": [{ "id": "", "name": "", "color": "", "code": "", "instructor": "", "credits": 4, "focusGoalHours": 5, "createdAt": "", "updatedAt": "" }],
   "classes": [{ "id": "", "courseId": "", "type": "lecture", "format": "physical", "venue": "", "day": 0, "start": "10:00", "end": "11:30", "updatedAt": "" }],
   "classChanges": [{ "id": "x-<classId>-2026-12-15", "classId": "", "date": "2026-12-15", "kind": "change", "newDate": "2026-12-17", "start": "14:00", "end": "15:00", "venue": "", "updatedAt": "" }],
@@ -89,6 +99,12 @@ A guest's data lives in one `localStorage` key, `weekwise-data-v2`; each signed-
   "todos": [{ "id": "", "title": "", "deadline": "2026-12-18", "done": false, "courseId": null, "workDays": [], "doneOn": null, "updatedAt": "" }],
   "notes": [{ "id": "", "title": "", "content": "<p></p>", "courseId": null, "createdAt": "", "updatedAt": "" }],
   "focusSessions": [{ "id": "", "courseId": null, "minutes": 25, "endedAt": "", "updatedAt": "" }],
+  "assessments": [{ "id": "", "courseId": "", "name": "Midterm", "weight": 30, "score": 68, "outOf": 100, "examId": null, "createdAt": "", "updatedAt": "" }],
+  "courseGrades": [{ "id": "g-<courseId>", "courseId": "", "final": { "kind": "letter", "letter": "A" }, "target": "A", "updatedAt": "" }],
+  "pastSemesters": [{ "id": "", "name": "Year 1 Sem 1", "position": 1, "updatedAt": "" }],
+  "pastCourses": [{ "id": "", "semesterId": "", "name": "", "code": "", "credits": 4, "kind": "letter", "letter": "A", "points": 4, "excluded": false, "createdAt": "", "updatedAt": "" }],
+  "gradeScale": { "maxGpa": 4, "rows": [{ "letter": "A", "min": 80, "points": 4 }], "updatedAt": "" },
+  "gpaPlan": { "startGpa": 3.42, "startCredits": 45, "targetCgpa": 3.5, "updatedAt": "" },
   "semester": { "start": "2026-09-07", "weeks": 14, "breaks": [9], "updatedAt": "" },
   "deleted": { "notes/<id>": "<deleted at>" },
   "pendingSync": ["todos/<id>"],
@@ -99,11 +115,13 @@ A guest's data lives in one `localStorage` key, `weekwise-data-v2`; each signed-
 
 `classChanges` holds at most one item per class and usual `date`; a cancelled class has `"kind": "cancel"` and no `newDate`, times or venue. Deleting a class, or changing its day, removes its changes. `breaks` lists semester week numbers; weeks run Monday to Sunday and week 1 holds the start date. Version 5 added both.
 
+Version 6 added grades. `assessments` are the marks inside a course (`score` is null until marked). `courseGrades` holds at most one item per course: the grade set by hand, if any, and the target. `kind` is `letter`, `pass`, `fail` or `withdrawn`; only letters have points and count in GPA. `pastCourses` keep their own letter and points, so changing the scale never changes them. `gradeScale` is null until the student saves one, and no GPA is shown before that. `semester`, `gradeScale` and `gpaPlan` sync as single documents (`settings_<name>`).
+
 `deleted` holds tombstones (kept 90 days) so a delete reaches other devices and an older copy can't bring the item back. `pendingSync` lists changes not yet confirmed by the cloud. In the cloud each item is a document `users/{uid}/items/{type}_{id}` with `editedAt` (when the edit was made) and `updatedAt` (server time); the later edit wins per item. `firestore.rules` limits each account to its own documents.
 
 Settings keep their own small keys and stay per device: `weekwise-theme-v1`, `weekwise-weekends-v1` and `weekwise-pomodoro-chime-v1`. Semester dates moved into the data in version 4 (copied once from `weekwise-semester-v1`, which is left in place). `weekwise-account-v1` records whether this device chose guest or Google, with the Google uid, name, email and picture cached so the app opens offline. `weekwise-guest-claimed-v1` records which account took in this device's guest data; it is offered to no other account. The version 1 keys (`weekwise-courses-v1`, `weekwise-exams-v1`, `weekwise-todos-v1`, `weekwise-notes-v1`) are read once to convert existing data and are never written or deleted afterwards.
 
-If `weekwise-data-v2` cannot be read, its text is first copied to `weekwise-data-v2-corrupt-<time>` and the app starts empty. If it was saved by a newer version (`version` above 5), the app shows it read-only with a notice and saves nothing until the page is reloaded on the newer version.
+If `weekwise-data-v2` cannot be read, its text is first copied to `weekwise-data-v2-corrupt-<time>` and the app starts empty. If it was saved by a newer version (`version` above 6), the app shows it read-only with a notice and saves nothing until the page is reloaded on the newer version.
 
 ## Run locally
 
@@ -146,9 +164,14 @@ Unit tests cover the logic. Check the screens in a current desktop browser, and 
 12. Import the `.ics` file into a calendar app to verify its display and recurrence. This final import depends on the calendar application and is not performed automatically by Weekwise.
 13. Tap a class on the timetable and cancel it for that week: it stays, struck through, shows as cancelled on Today, and disappears from the board and "next class". Move another class into its slot and confirm both can still be tapped. Restore both. Change a class's usual day while it has one-week changes and confirm it warns first.
 14. In the semester panel, mark a break week: the timetable shows **Break week** and no classes, the weeks around it are unchanged, and the teaching-week count drops by one. Shorten the semester below that week and the break goes. Go to a week outside the semester and confirm the banner gives its dates.
+15. In Grades → Settings, save the example scale, then try to save one without a 0% row, with a repeated letter, and with letters typed into a number box: each shows a message and nothing is saved. Type a change without saving, change data in another tab, and confirm your typing is still there.
+16. On a course page, add marks worth 40% and an unmarked final worth 60%, pick a target, and check the "you need" line by hand. Go over 100% (refused), add a bonus mark (22 out of 20), link a mark to an exam and delete the exam (the mark stays). Leave the form half-filled for over a minute and confirm nothing is lost.
+17. In Grades, check the GPA by hand with one course without credits (listed as not counted) and one with 0 credits (ignored). In Past semesters, add a starting CGPA, two semesters, a retake with the old attempt not counted, and a letter that isn't on your scale. Finish a semester with one course removed, one kept and one not recorded, then Undo: everything comes back. Confirm no grade appears on Today, Timetable, Study hub or the profile. Use `<img src=x onerror=alert(1)>` as a mark and semester name.
 
 ## Known limitations
 
+- Grades have no "best 5 of 6" or nested weights (enter them as one combined mark), and can't be exported.
+- A device still running the version before grades ignores them. If it merges two courses with the same name, the marks of the one that goes are lost. Two offline devices that both finish a semester create it twice. A mark edited offline after another device finished the semester comes back on the kept course.
 - Extra one-off classes that aren't part of a weekly class (a makeup lecture, say) can't be added on their own.
 - As a guest, data is stored only in the current browser profile, and clearing that profile's site data removes it. Signed in, it is also kept in the cloud.
 - Two edits to the same item on two offline devices are not combined: the later edit wins whole.
