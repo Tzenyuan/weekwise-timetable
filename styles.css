@@ -534,6 +534,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .scale-row-error { grid-column: 1 / -1; margin: 0 0 4px; color: var(--danger); font-size: 12px; font-weight: 700; }
 .scale-row-error:empty { display: none; }
 
+.course-empty[hidden] { display: none; }
 .grade-stack { display: grid; gap: 26px; }
 .grade-stack[hidden] { display: none; }
 .grade-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
@@ -556,6 +557,40 @@ a.dash-row { text-decoration: none; }
 .grade-target-field { max-width: 180px; }
 #grade-target-error { margin: 12px 0 0; }
 .dash-empty a { color: inherit; font-weight: 700; }
+.past-start { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.past-start .grade-field { flex: 0 1 180px; }
+#ps-start-error, #ps-add-error { margin: 12px 0 0; }
+.past-sum { margin: 14px 0 0; font-size: 14px; font-weight: 800; }
+.past-add { display: flex; flex-wrap: wrap; gap: 12px; }
+.past-add .grade-input { flex: 1 1 200px; }
+.past-title { margin: 0; font-size: 20px; font-weight: 900; font-stretch: var(--wide); letter-spacing: -.4px; overflow-wrap: anywhere; }
+.past-head-text { min-width: 0; flex: 1 1 260px; }
+.past-stats { margin: 4px 0 0; font-size: 13px; font-weight: 700; }
+.past-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.past-actions .button { padding: 0 12px; height: 42px; }
+.past-rename { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+.past-rename[hidden] { display: none; }
+.past-rename .grade-input { flex: 1 1 180px; }
+.past-rename .form-error { flex-basis: 100%; margin: 0; }
+.past-wide { grid-column: span 2; }
+.marks-fields .grade-field[hidden] { display: none; }
+.past-check { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13px; font-weight: 700; }
+.past-check input { width: 18px; height: 18px; margin: 0; }
+.chart-holder { overflow-x: auto; }
+.chart-holder svg { display: block; }
+.chart-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 12px; font-weight: 700; }
+.chart-key { width: 14px; height: 14px; border: var(--bw-sm) solid var(--line); background: var(--accent); }
+.chart-key-line { width: 20px; height: 0; margin-left: 10px; border: 0; border-top: 3px solid var(--ink); background: none; }
+.chart-grid { stroke: var(--grid-line); stroke-width: 1; }
+.chart-base { stroke: var(--line); stroke-width: 2; }
+.chart-bar { fill: var(--accent); stroke: var(--line); stroke-width: 2; }
+.chart-line { fill: none; stroke: var(--ink); stroke-width: 2.5; }
+.chart-dot { fill: var(--ink); stroke: var(--paper); stroke-width: 2; }
+.chart-axis { fill: var(--muted); font-size: 11px; font-weight: 700; }
+.chart-value { fill: var(--accent-ink); font-size: 12px; font-weight: 900; }
+.chart-value.is-above { fill: var(--ink); }
+.chart-hover { fill: transparent; }
+.chart-hover:hover { fill: color-mix(in srgb, var(--pop) 22%, transparent); }
 .dash-marks { grid-column: 1 / -1; }
 .marks-summary { margin: 0 0 10px; font-size: 22px; font-weight: 900; font-stretch: var(--wide); letter-spacing: -.4px; line-height: 1.25; }
 .mark-score { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 8px; }
@@ -1063,6 +1098,7 @@ body {
   .app-tab { padding: 10px 4px; font-size: 12px; }
   .grade-figures { grid-template-columns: 1fr; gap: 16px; }
   .marks-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .past-wide { grid-column: 1 / -1; }
   .marks-name, .marks-exam, .marks-exam + .grade-field { grid-column: 1 / -1; }
   .course-form-panel .field-row { grid-template-columns: 1fr; gap: 0; }
   .course-head-actions .button { flex: 1; padding: 11px 8px; white-space: nowrap; }

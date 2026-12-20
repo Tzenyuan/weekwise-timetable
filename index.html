@@ -462,7 +462,79 @@
             </div>
           </div>
 
-          <div id="grades-past" hidden></div>
+          <div id="grades-past" hidden>
+            <div class="course-empty" id="past-setup" hidden>
+              <p class="course-empty-title">Set your grading scale first.</p>
+              <p class="course-empty-copy">Past results need to know your maximum GPA.</p>
+              <div class="course-empty-actions"><a class="button button-primary" href="#grades/settings">Open Settings</a></div>
+            </div>
+            <div class="grade-stack" id="past-content" hidden>
+              <section class="dash-box" aria-labelledby="ps-start-title">
+                <h2 id="ps-start-title">Starting CGPA</h2>
+                <p class="grade-hint">Everything <strong>before</strong> the first semester listed here. Don't include semesters you list below.</p>
+                <form id="ps-start-form" novalidate>
+                  <div class="past-start">
+                    <label class="grade-field" for="ps-start-gpa">CGPA so far
+                      <input class="grade-input" id="ps-start-gpa" type="number" min="0" step="any" inputmode="decimal" />
+                    </label>
+                    <label class="grade-field" for="ps-start-credits">Credits that counted
+                      <input class="grade-input" id="ps-start-credits" type="number" min="0" step="any" inputmode="decimal" />
+                    </label>
+                    <button class="button button-primary" type="submit">Save</button>
+                    <button class="button button-secondary" id="ps-start-clear" type="button">Clear</button>
+                  </div>
+                  <p class="form-error" id="ps-start-error" role="alert"></p>
+                </form>
+                <p class="past-sum" id="ps-sum"></p>
+              </section>
+              <section class="dash-box" id="ps-chart-box" aria-labelledby="ps-chart-title" hidden>
+                <h2 id="ps-chart-title">Progress</h2>
+                <p class="chart-legend" aria-hidden="true"><span class="chart-key chart-key-bar"></span>Semester GPA <span class="chart-key chart-key-line"></span>CGPA</p>
+                <div class="chart-holder" id="ps-chart"></div>
+              </section>
+              <p class="dash-empty" id="ps-empty">No past semesters yet. Add one below, or use Finish semester when this one ends.</p>
+              <div class="grade-stack" id="ps-list"></div>
+              <section class="dash-box" aria-labelledby="ps-add-title">
+                <h2 id="ps-add-title">Add a past semester</h2>
+                <form class="past-add" id="ps-add-form" novalidate>
+                  <input class="grade-input" id="ps-name" type="text" maxlength="60" placeholder="e.g. Year 1 Sem 1" aria-label="Semester name" autocomplete="off" />
+                  <button class="button button-primary" type="submit">Add semester</button>
+                </form>
+                <p class="form-error" id="ps-add-error" role="alert"></p>
+              </section>
+              <div id="ps-form-home" hidden>
+                <form class="dash-item-form" id="pc-form" novalidate hidden>
+                  <div class="marks-fields">
+                    <label class="grade-field past-wide" for="pc-name">Course name
+                      <input class="grade-input" id="pc-name" type="text" maxlength="120" autocomplete="off" />
+                    </label>
+                    <label class="grade-field" for="pc-code"><span>Code <span class="field-optional">optional</span></span>
+                      <input class="grade-input" id="pc-code" type="text" maxlength="40" autocomplete="off" />
+                    </label>
+                    <label class="grade-field" for="pc-credits">Credits
+                      <input class="grade-input" id="pc-credits" type="number" min="0" max="30" step="any" inputmode="decimal" />
+                    </label>
+                    <label class="grade-field" for="pc-grade">Grade
+                      <select class="grade-input" id="pc-grade"></select>
+                    </label>
+                    <label class="grade-field" id="pc-letter-field" for="pc-letter">Letter
+                      <input class="grade-input" id="pc-letter" type="text" maxlength="8" autocomplete="off" />
+                    </label>
+                    <label class="grade-field" id="pc-points-field" for="pc-points">Points
+                      <input class="grade-input" id="pc-points" type="number" min="0" step="any" inputmode="decimal" />
+                    </label>
+                  </div>
+                  <label class="past-check"><input type="checkbox" id="pc-excluded" /> Don't count in GPA <span class="grade-hint">for an attempt you retook, if your university replaces it</span></label>
+                  <p class="form-error" id="pc-error" role="alert"></p>
+                  <div class="course-form-actions">
+                    <button class="button button-primary" type="submit" id="pc-submit">Add</button>
+                    <button class="button button-secondary" type="button" id="pc-cancel">Cancel</button>
+                    <button class="button button-secondary course-delete-button" type="button" id="pc-delete">Delete</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
 
           <div id="grades-settings" hidden>
             <section class="dash-box grade-settings" aria-labelledby="gs-title">

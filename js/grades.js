@@ -5,6 +5,7 @@ import {
 import { setGpaPlan } from "./store.js";
 import { el, numberText, showError } from "./dom.js";
 import { initGradeSettings, renderGradeSettings } from "./gradesettings.js";
+import { initPastGrades, renderPastGrades } from "./pastgrades.js";
 
 const $ = (id) => document.getElementById(id);
 const SECTIONS = ["overview", "past", "settings"];
@@ -94,7 +95,7 @@ function saveTarget() {
 
 const RENDER = {
   overview: renderOverview,
-  past: () => {},
+  past: () => renderPastGrades(data),
   settings: () => renderGradeSettings(data),
 };
 
@@ -119,6 +120,8 @@ export function init(context) {
   data = store.get();
   $("grade-target").addEventListener("change", saveTarget);
   $("grade-target-form").addEventListener("submit", (event) => { event.preventDefault(); saveTarget(); });
-  initGradeSettings(context); // subscribes before this module, so a switch clears its draft first
+  // These subscribe before this module, so switching accounts clears their drafts before the redraw.
+  initGradeSettings(context);
+  initPastGrades(context);
   store.subscribe((next) => { data = next; render(); });
 }

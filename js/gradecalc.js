@@ -174,6 +174,25 @@ export function pastSummary(data) {
   return { before, semesters, listedCredits: sum(semesters, (s) => s.credits), credits: running.credits, cgpa: running.gpa };
 }
 
+// Positions for the progress chart: a bar per semester's GPA and a line through the CGPA after each.
+// Null below two semesters. A semester without counted credits has no bar (null).
+export function gpaChart(data, { width, height }) {
+  const { semesters } = pastSummary(data);
+  if (semesters.length < 2) return null;
+  const values = semesters.flatMap((s) => [s.gpa, s.cgpa]).filter(isNumber);
+  const max = Math.max(data.gradeScale?.maxGpa ?? 0, ...values) || 1;
+  const slot = width / semesters.length;
+  const barWidth = Math.min(slot * 0.6, 56);
+  const y = (gpa) => height - height * gpa / max;
+  return {
+    max,
+    bars: semesters.map((s, i) => (s.gpa === null ? null : {
+      name: s.semester.name, gpa: s.gpa, x: slot * i + (slot - barWidth) / 2, y: y(s.gpa), width: barWidth, height: height - y(s.gpa),
+    })),
+    line: semesters.flatMap((s, i) => (s.cgpa === null ? [] : [{ x: slot * (i + 0.5), y: y(s.cgpa) }])),
+  };
+}
+
 // The current courses: this semester's GPA, whether it can still change, and who is left out.
 export function termSummary(data) {
   const courses = data.courses.map((course) => ({ course, status: courseStatus(data, course) }));

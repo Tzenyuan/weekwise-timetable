@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   EXAMPLE_SCALE, scaleErrors, scaleWarnings, letterFor, courseMarks, courseStatus, courseNeed, pastSummary,
-  termSummary, gpaNeed, finishRows, formatMark, formatGpa, courseNeedText, gpaNeedText,
+  termSummary, gpaNeed, finishRows, formatMark, formatGpa, courseNeedText, gpaNeedText, gpaChart,
 } from "../js/gradecalc.js";
 
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-6, `${actual} is not ${expected}`);
@@ -158,4 +158,17 @@ test("finishRows: final, unfinished and missing; an off-scale letter is missing"
 test("formatMark and formatGpa", () => {
   assert.deepEqual([80, 79.96, 33.333, 79.99999999999].map(formatMark), ["80", "79.9", "33.3", "80"]);
   assert.deepEqual([3.5, 3.4404, null].map(formatGpa), ["3.50", "3.44", "—"]);
+});
+
+test("gpaChart: needs two semesters, skips empty bars, and fits higher old points", () => {
+  assert.equal(gpaChart({ ...past, pastSemesters: past.pastSemesters.slice(0, 1) }, { width: 200, height: 100 }), null);
+  const chart = gpaChart(past, { width: 200, height: 100 });
+  assert.equal(chart.max, 4);
+  assert.equal(chart.bars[1], null);
+  near(chart.bars[0].height, 100 * (25 / 7) / 4);
+  near(chart.bars[0].y + chart.bars[0].height, 100);
+  assert.equal(chart.line.length, 2);
+  near(chart.line[0].y, 100 - 100 * (178.9 / 52) / 4);
+  const old = { ...past, pastCourses: [{ ...past.pastCourses[0], points: 7 }], gpaPlan: null };
+  assert.equal(gpaChart(old, { width: 200, height: 100 }).max, 7);
 });
