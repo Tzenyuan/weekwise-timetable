@@ -81,17 +81,17 @@ function renderClasses(data, now, semester) {
     row.dataset.focusKey = `class:${cls.id}`;
     colorStyle(row, course);
     if (state === "now") row.setAttribute("aria-current", "true");
-    row.append(el("span", "today-mark", state === "done" ? "✓" : state === "now" ? "▶" : ""));
+    row.append(el("span", "today-mark", state === "done" ? "✓" : state === "now" ? "▶" : state === "cancelled" ? "✕" : ""));
     row.append(el("span", "today-row-time", formatTime(cls.start)));
     const main = el("span", "today-row-main");
     main.append(el("span", "today-row-title", classTitle(cls, course)));
-    const venue = venueOf(cls);
-    if (venue) main.append(el("span", "today-row-sub", venue));
+    const detail = state === "cancelled" ? "Cancelled" : venueOf(cls);
+    if (detail) main.append(el("span", "today-row-sub", detail));
     row.append(main);
     rows.append(row);
   }
   box.append(rows);
-  return classes.length;
+  return classes.filter(({ state }) => state !== "cancelled").length;
 }
 
 function todoRow(todo, course, label) {

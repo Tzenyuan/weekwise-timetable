@@ -728,6 +728,8 @@ button.today-next-main { cursor: pointer; }
 button.today-row { cursor: pointer; }
 button.today-row:hover, .today-row-link:hover { background: color-mix(in srgb, var(--pop) 45%, var(--paper)); }
 .today-class[data-state="done"] { opacity: .5; }
+.today-class[data-state="cancelled"] { opacity: .65; border-style: dashed; }
+.today-class[data-state="cancelled"] .today-row-title { text-decoration: line-through; text-decoration-thickness: 2px; }
 .today-class[data-state="now"] { background: color-mix(in srgb, var(--pop) 35%, var(--paper)); font-weight: 800; }
 .today-mark { flex: 0 0 1.2em; text-align: center; font-weight: 900; }
 .today-row-time { flex: 0 0 auto; font-weight: 800; font-variant-numeric: tabular-nums; }
