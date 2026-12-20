@@ -1,7 +1,7 @@
 // Grades → Past semesters: the starting CGPA, finished semesters with their courses, and the chart.
 // Semester boxes are kept between redraws (only their text and rows change) and the course form is one
 // element that moves into the open box, so a redraw never touches what is being typed.
-import { pastSummary, gpaChart, formatGpa, formatMark, RESULT_KINDS } from "./gradecalc.js";
+import { pastSummary, gpaChart, formatGpa, formatAmount, RESULT_KINDS } from "./gradecalc.js";
 import {
   setGpaPlan, addPastSemester, renamePastSemester, movePastSemester, deletePastSemester,
   addPastCourse, updatePastCourse, deletePastCourse,
@@ -22,7 +22,7 @@ const ERRORS = {
 const ERROR_FIELD = { "invalid-credits": "pc-credits", "invalid-grade": "pc-grade", "invalid-points": "pc-points" };
 
 const $ = (id) => document.getElementById(id);
-const credits = (n) => `${formatMark(n)} credit${n === 1 ? "" : "s"}`;
+const credits = (n) => `${formatAmount(n)} credit${n === 1 ? "" : "s"}`;
 let store;
 let showToast;
 let data = null;
@@ -39,7 +39,7 @@ function renderStart(summary) {
   }
   $("ps-start-clear").hidden = !summary.before;
   const before = summary.before?.credits ?? 0;
-  $("ps-sum").textContent = `${credits(before)} before + ${credits(summary.listedCredits)} listed = ${formatMark(summary.credits)}`;
+  $("ps-sum").textContent = `${credits(before)} before + ${credits(summary.listedCredits)} listed = ${formatAmount(summary.credits)}`;
 }
 
 function saveStart(patch, message) {

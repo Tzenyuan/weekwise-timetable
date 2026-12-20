@@ -358,7 +358,8 @@ export function init(context) {
     if (!course) return;
     const count = data.classes.filter(klass => klass.courseId === course.id).length;
     const marks = data.assessments.filter(item => item.courseId === course.id).length;
-    if (!window.confirm(deleteCourseMessage(course.name, count, marks))) return;
+    const grade = data.courseGrades.find(item => item.courseId === course.id);
+    if (!window.confirm(deleteCourseMessage(course.name, count, marks, grade))) return;
     const saved = store.update(draft => { deleteCourse(draft, course.id); });
     navigate("#courses");
     if (saved) showToast("Course deleted");

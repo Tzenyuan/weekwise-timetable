@@ -242,15 +242,25 @@ export function finishRows(data) {
   });
 }
 
+// New data reached an open review. A field still showing what it started with follows the data;
+// one the student changed stays. `shown`, `initial` and `fresh` are { credits, grade } as input text.
+export function refreshReviewRow(shown, initial, fresh) {
+  const pick = (from) => Object.fromEntries(["credits", "grade"].map((key) =>
+    [key, shown[key] === initial[key] ? fresh[key] : from[key]]));
+  return { shown: pick(shown), initial: pick(initial) };
+}
+
 // --- Wording -----------------------------------------------------------------
 
 // Cut to one decimal, so a 79.96 never reads as 80 next to an A-.
 export const formatMark = (n) => String(cut(n, 1));
+// Credits and weights: no grade depends on how they read, so they round normally.
+export const formatAmount = (n) => String(Math.round(n * 100) / 100);
 export const formatGpa = (n) => (isNumber(n) ? n.toFixed(2) : "—");
 const article = (letter) => (/^[AEFHILMNORSX]/i.test(letter) ? "an" : "a");
 
 export function courseNeedText(need) {
-  const total = formatMark(need.weightTotal);
+  const total = formatAmount(need.weightTotal);
   switch (need.state) {
     case "weights":
       return need.weightTotal > 100
@@ -259,7 +269,7 @@ export function courseNeedText(need) {
     case "need":
       return need.only !== null
         ? `For ${article(need.letter)} ${need.letter}, you need ${need.need}% on ${need.only}.`
-        : `For ${article(need.letter)} ${need.letter}, average ${need.need}% on the remaining ${formatMark(need.remainingWeight)}%.`;
+        : `For ${article(need.letter)} ${need.letter}, average ${need.need}% on the remaining ${formatAmount(need.remainingWeight)}%.`;
     case "secured": return "Already secured.";
     case "out-of-reach": return `Out of reach. The most you can get is ${formatMark(need.best)}% (${need.bestLetter}).`;
     case "reached": return "Reached.";

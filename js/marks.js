@@ -1,6 +1,6 @@
 // The Marks card on a course page: assessments, the total so far, the final grade and the target.
 // The form is never rebuilt by a redraw, so nothing half-typed is lost.
-import { courseStatus, courseNeed, courseNeedText, letterFor, formatMark } from "./gradecalc.js";
+import { courseStatus, courseNeed, courseNeedText, letterFor, formatMark, formatAmount } from "./gradecalc.js";
 import { addAssessment, updateAssessment, removeAssessment, setCourseGrade, setCourseTarget } from "./store.js";
 import { shortDate } from "./selectors.js";
 import { parseLocalDate } from "./ui.js";
@@ -40,7 +40,7 @@ function row(assessment) {
   const left = el("span", "dash-row-main");
   left.append(
     el("span", "dash-row-title", name),
-    el("span", "dash-row-sub", [`${formatMark(weight)}% of the course`, parseLocalDate(exam?.date) ? `exam on ${shortDate(exam.date)}` : ""].filter(Boolean).join(" · ")),
+    el("span", "dash-row-sub", [`${formatAmount(weight)}% of the course`, parseLocalDate(exam?.date) ? `exam on ${shortDate(exam.date)}` : ""].filter(Boolean).join(" · ")),
   );
   const right = el("span", "dash-row-when mark-score");
   if (score === null) right.textContent = "Not marked yet";
@@ -139,11 +139,11 @@ export function renderMarks(nextData, nextCourse) {
   const scale = data.gradeScale;
   const { marks } = courseStatus(data, course);
   const soFar = marks.soFar === null ? [] : [`${formatMark(marks.soFar)}%`, letterFor(marks.soFar, scale)?.letter].filter(Boolean);
-  if (soFar.length > 0 && !marks.complete) soFar.push(`${soFar.pop()} so far`, `${formatMark(marks.weightScored)}% of the course marked`);
+  if (soFar.length > 0 && !marks.complete) soFar.push(`${soFar.pop()} so far`, `${formatAmount(marks.weightScored)}% of the course marked`);
   $("dm-summary").textContent = soFar.join(" · ");
   $("dm-summary").hidden = soFar.length === 0;
 
-  const total = `Weights add up to ${formatMark(marks.weightTotal)}%.`;
+  const total = `Weights add up to ${formatAmount(marks.weightTotal)}%.`;
   const whole = marks.weightTotal > 99.95 && !marks.over;
   $("dm-weights").textContent = marks.over ? `${total} Fix them to see your final grade.` : total;
   $("dm-weights").hidden = assessments.length === 0 || whole;

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   EXAMPLE_SCALE, scaleErrors, scaleWarnings, letterFor, courseMarks, courseStatus, courseNeed, pastSummary,
-  termSummary, gpaNeed, finishRows, formatMark, formatGpa, courseNeedText, gpaNeedText, gpaChart,
+  termSummary, gpaNeed, finishRows, formatMark, formatGpa, courseNeedText, gpaNeedText, gpaChart, formatAmount, refreshReviewRow,
 } from "../js/gradecalc.js";
 
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-6, `${actual} is not ${expected}`);
@@ -153,6 +153,21 @@ test("finishRows: final, unfinished and missing; an off-scale letter is missing"
     courseGrades: [grade("c1", { kind: "pass", letter: null }), grade("c4", letter("Z"))],
     assessments: [mark(40, 66, { courseId: "c2" })] }));
   assert.deepEqual(rows.map((r) => [r.kind, r.letter, r.basis]), [["pass", null, "final"], ["letter", "B", "unfinished"], [null, null, "missing"], [null, null, "missing"]]);
+});
+
+test("refreshReviewRow: untouched fields follow the data, changed ones stay", () => {
+  const initial = { credits: "", grade: "letter:A+" };
+  const fresh = { credits: "4", grade: "letter:B" };
+  assert.deepEqual(refreshReviewRow(initial, initial, fresh), { shown: fresh, initial: fresh });
+  assert.deepEqual(refreshReviewRow({ credits: "3", grade: "letter:A+" }, initial, fresh),
+    { shown: { credits: "3", grade: "letter:B" }, initial: { credits: "", grade: "letter:B" } });
+  const picked = { credits: "not a number", grade: "skip" };
+  assert.deepEqual(refreshReviewRow(picked, initial, fresh), { shown: picked, initial });
+});
+
+test("formatAmount: credits and weights round to 2 decimals instead of being cut", () => {
+  assert.deepEqual([4, 3.75, 12.25, 100.06, 0.1 + 0.2].map(formatAmount), ["4", "3.75", "12.25", "100.06", "0.3"]);
+  assert.match(courseNeedText({ state: "weights", weightTotal: 100.06 }), /^Weights add up to 100\.06%/);
 });
 
 test("formatMark and formatGpa", () => {

@@ -1,6 +1,6 @@
 // Grades tab: its three sections and the Overview. All arithmetic comes from gradecalc.js.
 import {
-  termSummary, pastSummary, gpaNeed, gpaNeedText, courseNeed, courseNeedText, formatGpa, formatMark, RESULT_KINDS,
+  termSummary, pastSummary, gpaNeed, gpaNeedText, courseNeed, courseNeedText, formatGpa, formatMark, formatAmount, RESULT_KINDS,
 } from "./gradecalc.js";
 import { setGpaPlan } from "./store.js";
 import { el, numberText, showError } from "./dom.js";
@@ -19,7 +19,7 @@ let store;
 let data = null;
 let section = "overview";
 
-const creditsText = (n) => `${formatMark(n)} credit${n === 1 ? "" : "s"}`;
+const creditsText = (n) => `${formatAmount(n)} credit${n === 1 ? "" : "s"}`;
 
 function figure(label, gpa, note, { projected = false } = {}) {
   const box = el("div", "grade-figure");

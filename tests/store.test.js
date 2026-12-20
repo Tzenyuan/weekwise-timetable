@@ -1135,6 +1135,17 @@ test("undo keeps edits made since: a new mark, a relinked to-do, a deleted exam"
   assert.deepEqual([after.todos[0].courseId, after.exams, after.assessments.find((a) => a.id === "a1").examId], ["c2", [], null]);
 });
 
+test("undo puts back a grade set by hand when only the target changed since", () => {
+  const d = finishing();
+  setCourseGrade(d, "c2", { kind: "letter", letter: "A" });
+  setCourseTarget(d, "c2", "A+");
+  const { undo } = finish(d);
+  setCourseTarget(d, "c2", "B");
+  undoFinishSemester(d, undo);
+  const { final, target } = d.courseGrades.find((g) => g.courseId === "c2");
+  assert.deepEqual([final, target], [{ kind: "letter", letter: "A" }, "B"]);
+});
+
 test("undo refuses when a removed course's name is in use again", () => {
   const d = finishing();
   const { undo } = finish(d);

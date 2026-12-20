@@ -534,6 +534,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .scale-row-error { grid-column: 1 / -1; margin: 0 0 4px; color: var(--danger); font-size: 12px; font-weight: 700; }
 .scale-row-error:empty { display: none; }
 
+#grades-page [hidden] { display: none !important; }
 .course-empty[hidden] { display: none; }
 .grade-stack { display: grid; gap: 26px; }
 .grade-stack[hidden] { display: none; }

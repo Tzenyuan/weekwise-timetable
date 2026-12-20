@@ -1,6 +1,6 @@
 // Finish semester: review every current course, then save the results as a past semester, with Undo.
-// The review is a draft in its own inputs; later data changes only add or remove whole rows.
-import { finishRows } from "./gradecalc.js";
+// The review is a draft in its own inputs; later data changes add or remove rows and update fields the student has not changed.
+import { finishRows, refreshReviewRow } from "./gradecalc.js";
 import { finishSemester, undoFinishSemester } from "./store.js";
 import { el, showError, numberText, fillSelect, letterOptions, resultOptions, resultValue, parseResult } from "./dom.js";
 
@@ -26,12 +26,14 @@ const rows = new Map(); // course id -> its inputs, while the review is open
 
 const gradeOptions = (data) => [["", "Choose a grade"], ...letterOptions(data.gradeScale), ...resultOptions, [SKIP, "Don't record"]];
 
-function makeRow({ courseId, credits, kind, letter, basis }) {
+const startValues = ({ credits, kind, letter }) => ({ credits: String(credits ?? ""), grade: resultValue({ kind, letter }) });
+
+function makeRow(fresh) {
   const box = el("fieldset", "finish-row");
   const name = el("legend", "dash-row-title");
   const creditsField = el("label", "grade-field", "Credits");
   const creditsInput = el("input", "grade-input");
-  Object.assign(creditsInput, { type: "number", min: "0", max: "30", step: "any", inputMode: "decimal", value: credits ?? "" });
+  Object.assign(creditsInput, { type: "number", min: "0", max: "30", step: "any", inputMode: "decimal" });
   creditsField.append(creditsInput);
   const gradeField = el("label", "grade-field", "Grade");
   const grade = el("select", "grade-input");
@@ -44,8 +46,9 @@ function makeRow({ courseId, credits, kind, letter, basis }) {
   const error = el("p", "scale-row-error");
   error.setAttribute("role", "alert");
   box.append(name, creditsField, gradeField, note, removeField, error);
-  const initial = resultValue({ kind, letter });
-  const row = { box, name, credits: creditsInput, grade, note, remove, error, initial, basis, courseId };
+  const initial = startValues(fresh);
+  creditsInput.value = initial.credits;
+  const row = { box, name, credits: creditsInput, grade, note, remove, error, initial, basis: fresh.basis, courseId: fresh.courseId };
   box.addEventListener("change", () => showRow(row));
   return row;
 }
@@ -55,11 +58,11 @@ function showRow(row) {
   row.credits.disabled = skipped;
   row.note.textContent = skipped
     ? row.remove.checked ? "Its marks will be lost." : "It stays as it is, marks included."
-    : row.grade.value === row.initial ? BASIS[row.basis] : "";
+    : row.grade.value === row.initial.grade ? BASIS[row.basis] : "";
   row.note.classList.toggle("is-problem", skipped && row.remove.checked);
 }
 
-// Bring the open review in line with the courses there are now, keeping every choice made so far.
+// Bring the open review in line with the data there is now, keeping everything the student changed.
 function syncRows(data) {
   for (const [id, row] of rows) if (!data.courses.some((c) => c.id === id)) { row.box.remove(); rows.delete(id); }
   const options = gradeOptions(data);
@@ -72,7 +75,14 @@ function syncRows(data) {
       $("finish-rows").append(row.box);
     }
     row.name.textContent = fresh.name;
-    const value = isNew ? row.initial : row.grade.value;
+    let value = row.initial.grade;
+    if (!isNew) {
+      const now = refreshReviewRow({ credits: String(numberText(row.credits)), grade: row.grade.value }, row.initial, startValues(fresh));
+      if (now.shown.credits !== String(numberText(row.credits))) row.credits.value = now.shown.credits;
+      value = now.shown.grade;
+      row.initial = now.initial;
+      row.basis = fresh.basis;
+    }
     fillSelect(row.grade, options, options.some(([option]) => option === value) ? value : "");
     showRow(row);
   }

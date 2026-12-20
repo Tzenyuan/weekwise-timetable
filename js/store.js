@@ -659,6 +659,12 @@ export function undoFinishSemester(data, undo) {
   for (const [type, items] of Object.entries(undo.items)) {
     for (const item of items) if (!here(type, item.id)) data[type].push(structuredClone(item));
   }
+  // A grade and a target share one item, so setting one since must not lose the other.
+  for (const old of undo.items.courseGrades) {
+    const current = data.courseGrades.find((g) => g.id === old.id);
+    current.final ??= structuredClone(old.final);
+    current.target ??= old.target;
+  }
   for (const { type, id, courseId } of undo.links) {
     const item = data[type].find((i) => i.id === id);
     if (item && item.courseId === null) item.courseId = courseId;
