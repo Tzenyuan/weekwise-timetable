@@ -257,7 +257,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .course-tag {
   display: block; width: fit-content; max-width: 100%; margin-bottom: 2px; padding: 0 4px;
   border: 1px solid var(--line); background: var(--pop); color: var(--pop-ink);
-  font-size: 9px; font-weight: 900; line-height: 1.35; white-space: nowrap; overflow: hidden;
+  font-size: 9px; font-weight: 900; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .course-card.is-cancelled {
   border-style: dashed; box-shadow: none; color: var(--muted);

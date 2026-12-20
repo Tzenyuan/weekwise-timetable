@@ -20,17 +20,18 @@ Native ES modules, entry `js/main.js` (loaded by `index.html`). `main.js` create
 
 The code is deliberately split into **pure logic** (unit-tested in Node, no DOM) and **screen modules** (DOM rendering only):
 
-- Pure: `store.js` (data shape, validation, migrations, every data operation, `createStore`), `selectors.js` (all derived reads: week bounds, next class, focus totals, Today lists, planner board contents), `ui.js` (dates, time formatting, colours, ids), `highlight.js` (code highlighter), `mathtext.js` (when `$…$` is math, Markdown splitting, symbol templates).
+- Pure: `store.js` (data shape, validation, migrations, every data operation, `createStore`), `selectors.js` (all derived reads: `classesOn`, semester weeks, week bounds, next class, focus totals, Today lists, planner board contents), `ui.js` (dates, time formatting, colours, ids), `highlight.js` (code highlighter), `ical.js` (the `.ics` file's text), `mathtext.js` (when `$…$` is math, Markdown splitting, symbol templates).
 - Screens: `timetable.js`, `today.js`, `board.js` (This week planner), `study.js` (exams, to-dos, Pomodoro), `courses.js`, `notes.js`, plus editor parts `editor.js` (HTML sanitiser, Markdown conversion, toolbar), `codeblocks.js`, `mathblocks.js`.
 
-New rules go in `store.js`/`selectors.js` with tests in `tests/`; screen modules should stay rendering-and-input only. Tests cover store, selectors, ui, highlight and mathtext — screens are checked by hand (see "Testing guide" in README.md: desktop and ~375px width, all five themes).
+New rules go in `store.js`/`selectors.js` with tests in `tests/`; screen modules should stay rendering-and-input only. Tests cover store, selectors, ical, sync, ui, highlight and mathtext — screens are checked by hand (see "Testing guide" in README.md: desktop and ~375px width, all five themes).
 
 ### Data
 
 - Guest data is one `localStorage` key, `weekwise-data-v2`; each signed-in account has its own copy, `weekwise-data-v2-user-<uid>`. Both are owned only by `store.js` (`createStore`, `switchTo`, `forget`). Every change goes through the store, which validates, stamps changed items' `updatedAt`, records tombstones in `deleted`, adds them to `pendingSync` when tracking, saves, then notifies screens to redraw (`meta.source`: local / cloud / other-tab / switch). Don't write those keys anywhere else.
-- `DATA_VERSION` in `store.js` is currently **4** (the key name stays `-v2`). Version 4 added per-item `updatedAt`, `deleted`, `pendingSync`, `semester` and `migratedAt`. Changing the shape means bumping `DATA_VERSION` and adding a migration plus tests. Data with a higher version is shown read-only and never saved; unreadable data is copied to `weekwise-data-v2-corrupt-<time>` before starting empty.
+- `DATA_VERSION` in `store.js` is currently **5** (the key name stays `-v2`). Version 4 added per-item `updatedAt`, `deleted`, `pendingSync`, `semester` and `migratedAt`. Version 5 added `classChanges` (one-week changes, id fixed as `x-<classId>-<date>`) and `semester.breaks` (week numbers). Changing the shape means bumping `DATA_VERSION` and adding a migration plus tests. Data with a higher version is shown read-only and never saved; unreadable data is copied to `weekwise-data-v2-corrupt-<time>` before starting empty.
 - Old v1 keys (`weekwise-courses-v1`, etc.) are read once for conversion and never written or deleted.
 - Settings use their own small keys and stay per device: `weekwise-theme-v1`, `weekwise-weekends-v1`, `weekwise-pomodoro-chime-v1`. Semester dates are in the data (synced); `weekwise-semester-v1` is only read once by the v4 migration. `weekwise-guest-claimed-v1` holds the uid that took this device's guest data.
+- `classesOn(data, date)` in `selectors.js` is the only place that decides which classes happen on a date (one-week changes, breaks, semester dates). Don't loop over `data.classes` by weekday elsewhere.
 - Courses are matched by name ignoring case and surrounding spaces. Deleting a course deletes its classes but keeps its exams, to-dos, notes and focus sessions as unassigned.
 - Other tabs pick up changes via the `storage` event.
 
