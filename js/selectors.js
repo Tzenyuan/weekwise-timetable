@@ -46,11 +46,11 @@ export function nextClassLabel(next, now) {
   const { cls, startsAt } = next;
   const sameDay = startsAt.toDateString() === now.toDateString();
   const minsAway = Math.ceil((startsAt - now) / 60000);
-  const far = dayDiff(localDateString(now), localDateString(startsAt)) >= 7;
-  const date = far ? ` ${startsAt.getDate()} ${SHORT_MONTHS[startsAt.getMonth()]}` : "";
+  const date = localDateString(startsAt);
+  const far = dayDiff(localDateString(now), date) >= 7;
   const when = sameDay && minsAway < 60 ? `in ${minsAway}m`
     : sameDay ? `in ${Math.floor(minsAway / 60)}h`
-    : `${DAYS[cls.day].slice(0, 3)}${date} ${cls.start}`;
+    : `${far ? shortDate(date) : DAYS[cls.day].slice(0, 3)} ${cls.start}`;
   const venue = typeof cls.venue === "string" ? cls.venue.trim() : "";
   return `Next class ${when}${venue ? ` · ${venue}` : ""}`;
 }
@@ -124,6 +124,13 @@ export function pickOpenNoteId({ requestedId, loadedId, storedOpenId, notes }) {
 // ---- Today ----
 const SHORT_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+// "15 Dec" and "Tue 15 Dec".
+export function dayMonth(date) {
+  const d = parseLocalDate(date);
+  return `${d.getDate()} ${SHORT_MONTHS[d.getMonth()]}`;
+}
+export const shortDate = (date) => `${SHORT_DAYS[weekdayIndex(date)]} ${dayMonth(date)}`;
 
 // Whole calendar days from `from` to `to` (both YYYY-MM-DD, valid); DST-safe.
 function dayDiff(from, to) {

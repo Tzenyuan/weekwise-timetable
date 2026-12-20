@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { weekBounds, focusMinutes, nextClass, nextClassLabel, comingUp, deleteCourseMessage, noteText, groupNotes, searchNotes, pickOpenNoteId, inSemester, todayClasses, currentOrNextClass, todayLists, examsSoon, focusToday, deadlineLabel, plannedDaysLabel, boardStartWeek, boardWeek, addDays, boardDayLabel, boardHeading, planTargets, profileStats, classesOn, semesterWeek, weekStatus, teachingWeeks, semesterEnd, semesterProgress } from "../js/selectors.js";
+import { weekBounds, focusMinutes, nextClass, nextClassLabel, comingUp, deleteCourseMessage, noteText, groupNotes, searchNotes, pickOpenNoteId, inSemester, todayClasses, currentOrNextClass, todayLists, examsSoon, focusToday, deadlineLabel, plannedDaysLabel, boardStartWeek, boardWeek, addDays, boardDayLabel, boardHeading, planTargets, profileStats, classesOn, semesterWeek, weekStatus, teachingWeeks, semesterEnd, semesterProgress, shortDate, dayMonth } from "../js/selectors.js";
 
 test("weekBounds: Sunday belongs to the week starting the previous Monday", () => {
   const { start, end } = weekBounds(new Date(2026, 11, 20, 23, 59));
@@ -501,4 +501,9 @@ test("Today lists a cancelled class but never calls it now or next; the board le
   assert.deepEqual(currentOrNextClass(d, tuesday, sem4), { kind: "none" });
   const { days } = boardWeek(d, "2026-12-14", opts({ semester: sem4 }));
   assert.deepEqual(days.map((day) => day.classes.length), [0, 0, 0, 1, 0]);
+});
+
+test("shortDate and dayMonth", () => {
+  assert.equal(shortDate("2026-12-15"), "Tue 15 Dec");
+  assert.equal(dayMonth("2026-09-07"), "7 Sep");
 });
