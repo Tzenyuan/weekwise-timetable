@@ -155,7 +155,7 @@
             </section>
             <section class="form-panel">
               <div class="panel-heading">
-                <h2 id="form-title">Add a class</h2><span class="heading-icon">✳</span>
+                <h2 id="form-title" tabindex="-1">Add a class</h2><button class="today-button form-close" id="form-close" type="button" aria-label="Close without saving and add a new class" hidden>Close</button><span class="heading-icon">✳</span>
               </div>
               <section class="occurrence" id="occurrence-panel" aria-labelledby="occurrence-title" hidden>
                 <h3 class="occurrence-title" id="occurrence-title" tabindex="-1"></h3>
@@ -250,7 +250,7 @@
               <div class="summary-icon">⌁</div>
               <div><div class="summary-number" id="hours-count">0h</div><div class="summary-caption">of focused learning</div></div>
             </div>
-            <p class="calendar-hint">Export a recurring .ics file to import into Google Calendar or Apple Calendar. Leave the end date empty for an ongoing schedule.</p>
+            <p class="calendar-hint">Export a recurring .ics file to import into Google Calendar or Apple Calendar. Once your semester dates are set it stops at the end of the semester, or earlier if you choose an end date.</p>
             <label class="calendar-end-field" for="calendar-end-date">
               Optional export end date
               <input id="calendar-end-date" type="date" aria-label="Optional calendar export end date" />

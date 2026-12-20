@@ -1,7 +1,7 @@
 // Timetable: week grid, class form, semester progress, PDF print and .ics export.
 import { DAYS, PALETTE, localDateString, parseLocalDate, minutes, formatTime, validTime, validColor, mondayOf } from "./ui.js";
 import { ensureCourse, setSemester, cancelOccurrence, changeOccurrence, restoreOccurrence } from "./store.js";
-import { addDays, classesOn, dayMonth, semesterEnd, semesterProgress, shortDate, teachingWeeks, weekStatus } from "./selectors.js";
+import { addDays, classesOn, dayMonth, semesterEnd, semesterProgress, shortDate, shownDays, teachingWeeks, weekStatus } from "./selectors.js";
 import { buildCalendar } from "./ical.js";
 
 const weekendStorageKey = "weekwise-weekends-v1";
@@ -158,8 +158,8 @@ function toggleBreak(week) {
 }
 function renderWeek() {
   const courses = classViews();
-  const visibleDayCount = weekendToggle.checked ? DAYS.length : 5;
   const monday = localDateString(weekDate(0));
+  const visibleDayCount = shownDays(data, monday, weekendToggle.checked);
   const days = Array.from({ length: visibleDayCount }, (_, day) => classesOn(data, addDays(monday, day)).filter(entry => entry.course));
   const status = weekStatus(monday, data.semester);
   const firstDate = weekDate(0);
@@ -331,6 +331,7 @@ function saveOccurrence(event) {
   updateOccurrence((draft, id, date) => changeOccurrence(draft, id, date, { newDate, start, end, venue }), "Class changed for this week");
 }
 function resetForm() {
+  document.getElementById("form-close").hidden = true;
   editingId = null;
   editingDate = null;
   renderOccurrence();
@@ -370,6 +371,7 @@ function editCourse(id, date = null) {
   document.getElementById("form-title").textContent = "Edit class";
   document.getElementById("submit-button").innerHTML = 'Save changes <span class="button-icon">↗</span>';
   document.getElementById("delete-course-button").hidden = false;
+  document.getElementById("form-close").hidden = false;
   error.style.display = "none";
   if (date) {
     document.getElementById("occurrence-title").focus({ preventScroll: true });
@@ -511,6 +513,10 @@ export function init(context) {
   document.getElementById("occurrence-restore").addEventListener("click", () => updateOccurrence(restoreOccurrence, "Usual class restored"));
   document.getElementById("occurrence-change").addEventListener("click", () => showOccurrenceForm(occurrenceForm.hidden));
   occurrenceForm.addEventListener("submit", saveOccurrence);
+  document.getElementById("form-close").addEventListener("click", () => {
+    resetForm();
+    document.getElementById("form-title").focus({ preventScroll: true });
+  });
   [semesterStartInput, semesterWeeksInput].forEach(input => input.addEventListener("change", saveSemesterSettings));
   document.getElementById("previous-week").addEventListener("click", () => { weekOffset--; renderWeek(); });
   document.getElementById("next-week").addEventListener("click", () => { weekOffset++; renderWeek(); });

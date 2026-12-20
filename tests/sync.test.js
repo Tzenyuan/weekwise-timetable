@@ -318,3 +318,14 @@ test("first sign-in, merge both: a class kept twice leaves its changes on the or
   assert.deepEqual(out.classChanges.map((x) => x.classId), ["k1"]);
   assert.ok(out.pendingSync.includes(KEY));
 });
+
+test("a device that stored the semester as version 4 picks up the breaks after upgrading", () => {
+  const d = data({ semester: { start: "2026-09-07", weeks: 14, updatedAt: T(5) } });
+  const doc = { start: "2026-09-07", weeks: 14, breaks: [9] };
+  const out = mergeRemote(d, [remote("settings/semester", doc, T(5), T(6))], { nowIso: NOW });
+  assert.deepEqual(out.semester, { ...doc, updatedAt: T(5) });
+  assert.deepEqual(out.pendingSync, []);
+  // An edit still waiting to upload is not replaced.
+  const waiting = { ...d, semester: { ...d.semester, breaks: [3] }, pendingSync: ["settings/semester"] };
+  assert.deepEqual(mergeRemote(waiting, [remote("settings/semester", doc, T(5), T(6))], { nowIso: NOW }).semester.breaks, [3]);
+});

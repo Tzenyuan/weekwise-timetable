@@ -16,7 +16,7 @@ Weekwise is a lightweight weekly timetable and study planner that runs directly 
 - Label each class as a lecture or tutorial.
 - View a weekly timetable, with an option to include Saturday and Sunday.
 - Schedule classes to the minute on an aligned hourly grid with quarter-hour guides.
-- Change one class for one week only: tap it on the timetable, then **Cancel this week only** or **Change this week only** (another day of that week, time or venue). A cancelled class stays on the timetable, struck through, and **Restore usual class** brings it back. Today, the This week board and "next class" follow along.
+- Change one class for one week only: tap it on the timetable, then **Cancel this week only** or **Change this week only** (another day of that week, time or venue). A cancelled class stays on the timetable, struck through, and **Restore usual class** brings it back. A class moved to a Saturday or Sunday shows there that week even when weekends are hidden. Today, the This week board and "next class" follow along.
 - Mark **break weeks** in the semester panel. They count toward the semester's length (14 weeks with one break is 13 teaching weeks) and show no classes. Weeks outside the semester dates show no classes either.
 - Choose from 18 distinct course colors in a grid palette. A course has one color, shared by all of its classes.
 - Open a **Today** tab that shows your day at a glance: classes (with a NOW marker), to-dos due soon or planned for today, and exams in the next 14 days.

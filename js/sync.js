@@ -99,6 +99,11 @@ export function mergeRemote(data, remoteDocs, { nowIso }) {
     const localMs = timeMs(local);
     const remoteTime = effectiveTime(entry.doc);
     if (!Number.isFinite(remoteTime)) continue; // unreadable edit time: ignore the document
+    // This device stored this very semester as version 4, which left the breaks out: take them now.
+    if (key === SEMESTER_KEY && remoteTime === localMs && !pending.has(key)) {
+      applyDoc(out, key, entry.doc);
+      continue;
+    }
     const ownConfirmedWrite = entry.doc.editedAt === local && typeof entry.doc.updatedAtMs === "number";
     if (ownConfirmedWrite) {
       if (remoteTime < localMs) applyDoc(out, key, entry.doc);

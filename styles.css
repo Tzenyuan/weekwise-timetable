@@ -307,6 +307,9 @@ input[type="checkbox"] { accent-color: var(--accent); }
 
 .form-panel { padding: 22px; }
 .panel-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+.form-close { margin-left: auto; }
+.form-close[hidden] { display: none; }
+.form-close:not([hidden]) + .heading-icon { display: none; }
 .heading-icon {
   width: 34px; height: 34px; display: grid; place-items: center;
   border: var(--bw-sm) solid var(--line); background: var(--accent); color: var(--accent-ink); font-size: 18px;

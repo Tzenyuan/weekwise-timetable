@@ -234,3 +234,20 @@ test("the listener reporting cached-only data shows offline, and server data sho
   cloud.itemListener([], { fromCache: false });
   assert.equal(statuses.at(-1), "synced");
 });
+
+test("uploads go courses, classes, then one-week changes, so a split upload never sends a change first", async () => {
+  const now = clock("2026-12-17T00:00:00.000Z");
+  const cloud = fakeCloud(now);
+  const timers = manualTimers();
+  const store = createStore({ storage: fakeStorage(), key: USER_KEY, trackPending: true, now });
+  const sync = startSync({ store, uid: "u1", cloud, now, setTimer: timers.setTimer, clearTimer: timers.clearTimer });
+  await flush();
+  store.update((d) => {
+    d.courses.push({ id: "c1", name: "Maths" });
+    d.classes.push({ id: "k1", courseId: "c1", day: 1, start: "09:00", end: "10:00" });
+    d.classChanges.push({ id: "x-k1-2026-12-15", classId: "k1", date: "2026-12-15", kind: "cancel" });
+  });
+  await timers.fire();
+  assert.deepEqual(cloud.writes[0].map(({ id }) => id), ["courses_c1", "classes_k1", "classChanges_x-k1-2026-12-15"]);
+  sync.stop();
+});

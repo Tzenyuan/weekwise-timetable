@@ -216,6 +216,17 @@ export function classesOn(data, date, semester = data.semester ?? null) {
   return out.sort((a, b) => minutes(a.cls.start) - minutes(b.cls.start));
 }
 
+// A weekday class moved to the weekend for one week: shown even when weekends are hidden, or it
+// would look lost.
+const movedToWeekend = ({ cls, usual, status }) => status === "changed" && cls.day >= 5 && usual.day < 5;
+
+// How many day columns the week starting on `monday` needs.
+export function shownDays(data, monday, weekends) {
+  if (weekends) return 7;
+  for (const day of [6, 5]) if (classesOn(data, addDays(monday, day)).some(movedToWeekend)) return day + 1;
+  return 5;
+}
+
 // Today's classes by start time, each with its course (or null) and state.
 export function todayClasses(data, now, semester) {
   const nowMins = now.getHours() * 60 + now.getMinutes();
@@ -337,15 +348,13 @@ export function boardWeek(data, weekStart, { weekends, today, semester }) {
       .sort(byDeadlineThenTitle);
     const due = todos.filter((t) => !t.done && t.deadline === date).sort(byDeadlineThenTitle);
     const dayExams = exams.filter((e) => e.date === date);
-    if (i >= 5 && !weekends && planned.every((t) => t.done) && due.length === 0 && dayExams.length === 0) continue;
-    const classes = classesOn(data, date, semester)
-      .filter((x) => x.status !== "cancelled")
-      .map(({ cls, course }) => ({ cls, course }));
+    const classes = classesOn(data, date, semester).filter((x) => x.status !== "cancelled");
+    if (i >= 5 && !weekends && !classes.some(movedToWeekend) && planned.every((t) => t.done) && due.length === 0 && dayExams.length === 0) continue;
     days.push({
       date,
       isToday: date === today,
       isPast: date < today,
-      classes,
+      classes: classes.map(({ cls, course }) => ({ cls, course })),
       todos: planned.map((todo) => ({ todo, done: Boolean(todo.done) })),
       due,
       exams: dayExams,
