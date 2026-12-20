@@ -72,9 +72,10 @@ export function comingUp(data, courseId, today) {
 }
 
 // The confirm text shown before deleting a course with `count` classes.
-export function deleteCourseMessage(name, count) {
-  const noun = count === 1 ? "class" : "classes";
-  return `Delete "${name}"? Its ${count} ${noun} will be removed. Its exams, to-dos, notes and focus history will be kept without a course.`;
+export function deleteCourseMessage(name, count, marks = 0) {
+  const classes = `${count} ${count === 1 ? "class" : "classes"}`;
+  const lost = marks > 0 ? `${classes} and ${marks} ${marks === 1 ? "mark" : "marks"}` : classes;
+  return `Delete "${name}"? Its ${lost} will be removed. Its exams, to-dos, notes and focus history will be kept without a course.`;
 }
 
 const ENTITIES = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&nbsp;": " " };

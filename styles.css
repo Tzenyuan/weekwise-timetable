@@ -534,6 +534,22 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .scale-row-error { grid-column: 1 / -1; margin: 0 0 4px; color: var(--danger); font-size: 12px; font-weight: 700; }
 .scale-row-error:empty { display: none; }
 
+.dash-marks { grid-column: 1 / -1; }
+.marks-summary { margin: 0 0 10px; font-size: 22px; font-weight: 900; font-stretch: var(--wide); letter-spacing: -.4px; line-height: 1.25; }
+.mark-score { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 8px; }
+#dm-weights { margin: 10px 0 0; }
+#dm-weights.is-problem { color: var(--danger); font-weight: 700; }
+.marks-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.marks-name { grid-column: span 2; }
+.marks-name:has(+ .marks-exam[hidden]) { grid-column: 1 / -1; }
+.marks-exam[hidden] { display: none; }
+.dash-marks .dash-item-form .grade-hint { margin: 0; }
+.marks-grades { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 18px; padding-top: 16px; border-top: var(--bw-sm) solid var(--line); align-items: end; }
+.marks-grades[hidden] { display: none; }
+.marks-need { margin: 14px 0 0; padding: 10px 12px; border: var(--bw-sm) solid var(--line); background: var(--pop-surface); color: var(--pop-surface-ink); font-size: 14px; font-weight: 800; overflow-wrap: anywhere; }
+.marks-no-scale { margin: 16px 0 0; }
+.marks-no-scale a { color: inherit; font-weight: 700; }
+
 /* ---------- notes ---------- */
 .notes-hero { align-items: end; }
 .notes-save-status {
@@ -1023,6 +1039,8 @@ body {
   .study-card, .form-panel, .semester-panel, .dash-box { padding: 18px; }
   .app-tabs { gap: 6px; }
   .app-tab { padding: 10px 4px; font-size: 12px; }
+  .marks-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .marks-name, .marks-exam, .marks-exam + .grade-field { grid-column: 1 / -1; }
   .course-form-panel .field-row { grid-template-columns: 1fr; gap: 0; }
   .course-head-actions .button { flex: 1; padding: 11px 8px; white-space: nowrap; }
 }

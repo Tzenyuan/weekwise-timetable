@@ -356,6 +356,50 @@
                 </div>
               </form>
             </section>
+            <section class="dash-box dash-marks" id="dash-marks" aria-labelledby="dash-marks-heading">
+              <h2 id="dash-marks-heading">Marks</h2>
+              <p class="marks-summary" id="dm-summary" hidden></p>
+              <div class="dash-rows" id="dm-list"></div>
+              <p class="grade-hint" id="dm-weights" hidden></p>
+              <button class="dash-add" id="dm-add" type="button">+ Add mark</button>
+              <form class="dash-item-form" id="dm-form" novalidate hidden>
+                <div class="marks-fields">
+                  <label class="grade-field marks-name" for="dm-name">Name
+                    <input class="grade-input" id="dm-name" type="text" maxlength="60" placeholder="e.g. Midterm" autocomplete="off" />
+                  </label>
+                  <label class="grade-field marks-exam" id="dm-exam-field" for="dm-exam">Add from my exams
+                    <select class="grade-input" id="dm-exam"></select>
+                  </label>
+                  <label class="grade-field" for="dm-weight">Weight (% of course)
+                    <input class="grade-input" id="dm-weight" type="number" min="0" max="100" step="any" inputmode="decimal" placeholder="30" />
+                  </label>
+                  <label class="grade-field" for="dm-score">Score
+                    <input class="grade-input" id="dm-score" type="number" min="0" step="any" inputmode="decimal" aria-describedby="dm-score-hint" />
+                  </label>
+                  <label class="grade-field" for="dm-out-of">Out of
+                    <input class="grade-input" id="dm-out-of" type="number" min="0" step="any" inputmode="decimal" placeholder="100" />
+                  </label>
+                </div>
+                <p class="grade-hint" id="dm-score-hint">Leave the score empty until it's marked. Leave "Out of" empty for a percentage.</p>
+                <p class="form-error" id="dm-error" role="alert"></p>
+                <div class="course-form-actions">
+                  <button class="button button-primary" type="submit" id="dm-submit">Add</button>
+                  <button class="button button-secondary" type="button" id="dm-cancel">Cancel</button>
+                  <button class="button button-secondary course-delete-button" type="button" id="dm-delete">Delete</button>
+                </div>
+              </form>
+              <div class="marks-grades" id="dm-grades" hidden>
+                <div class="grade-field">
+                  <span><label for="dm-final">Final grade</label> <span class="dash-tag dash-tag-exam" id="dm-by-you">Set by you</span></span>
+                  <select class="grade-input" id="dm-final" data-focus-key="dm-final"></select>
+                </div>
+                <label class="grade-field" for="dm-target">Target grade
+                  <select class="grade-input" id="dm-target" data-focus-key="dm-target"></select>
+                </label>
+              </div>
+              <p class="marks-need" id="dm-need" role="status" hidden></p>
+              <p class="grade-hint marks-no-scale" id="dm-no-scale" hidden>To see letter grades, <a href="#grades/settings">set your grading scale</a>.</p>
+            </section>
             <section class="dash-box" aria-labelledby="dash-notes-heading">
               <h2 id="dash-notes-heading">Notes</h2>
               <div class="dash-rows" id="dash-notes"></div>
