@@ -26,6 +26,9 @@ test("hasAnyData", () => {
   const empty = { courses: [], classes: [], exams: [], todos: [], notes: [], focusSessions: [] };
   assert.equal(hasAnyData(empty), false);
   assert.equal(hasAnyData({ ...empty, notes: [{ id: "n" }] }), true);
+  for (const list of ["assessments", "courseGrades", "pastSemesters", "pastCourses"]) assert.equal(hasAnyData({ [list]: [{}] }), true, list);
+  assert.equal(hasAnyData({ gradeScale: { maxGpa: 4, rows: [] } }), true);
+  assert.equal(hasAnyData({ gradeScale: null, gpaPlan: null }), false);
 });
 
 test("avatarFor: https photo only, initial fallback", () => {

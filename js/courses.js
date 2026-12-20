@@ -3,6 +3,7 @@
 import { DAYS, PALETTE, localDateString, parseLocalDate, dateOrdinal, minutes, editedLabel } from "./ui.js";
 import { addCourse, updateCourse, deleteCourse } from "./store.js";
 import { focusMinutes, nextClass, nextClassLabel, comingUp, deleteCourseMessage, plannedDaysLabel } from "./selectors.js";
+import { initMarks, renderMarks } from "./marks.js";
 import { openClassForm } from "./timetable.js";
 import { openNote, createNote } from "./notes.js";
 
@@ -245,6 +246,8 @@ function renderDetail(course) {
     return row;
   }) : [el("p", "dash-empty", "Nothing coming up.")]));
 
+  renderMarks(data, course);
+
   // Notes, most recently edited first
   const notes = data.notes.filter(note => note.courseId === course.id)
     .sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
@@ -344,6 +347,7 @@ export function init(context) {
   showToast = context.showToast;
   navigate = context.navigate;
   data = store.get();
+  initMarks(context);
 
   $("add-course-button").addEventListener("click", () => openCourseForm());
   $("edit-course-button").addEventListener("click", () => openCourseForm(currentCourseId));
@@ -353,7 +357,9 @@ export function init(context) {
     const course = courseById(currentCourseId);
     if (!course) return;
     const count = data.classes.filter(klass => klass.courseId === course.id).length;
-    if (!window.confirm(deleteCourseMessage(course.name, count))) return;
+    const marks = data.assessments.filter(item => item.courseId === course.id).length;
+    const grade = data.courseGrades.find(item => item.courseId === course.id);
+    if (!window.confirm(deleteCourseMessage(course.name, count, marks, grade))) return;
     const saved = store.update(draft => { deleteCourse(draft, course.id); });
     navigate("#courses");
     if (saved) showToast("Course deleted");

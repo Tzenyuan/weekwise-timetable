@@ -41,6 +41,7 @@
         <button class="app-tab" id="today-tab" type="button" role="tab" aria-controls="today-page" aria-selected="true">Today</button>
         <button class="app-tab" id="planner-tab" type="button" role="tab" aria-controls="planner-page" aria-selected="false">Timetable</button>
         <button class="app-tab" id="courses-tab" type="button" role="tab" aria-controls="courses-page" aria-selected="false">Courses</button>
+        <button class="app-tab" id="grades-tab" type="button" role="tab" aria-controls="grades-page" aria-selected="false">Grades</button>
         <button class="app-tab" id="study-tab" type="button" role="tab" aria-controls="study-page" aria-selected="false">Study hub</button>
         <button class="app-tab" id="notes-tab" type="button" role="tab" aria-controls="notes-page" aria-selected="false">Notes</button>
       </nav>
@@ -355,6 +356,50 @@
                 </div>
               </form>
             </section>
+            <section class="dash-box dash-marks" id="dash-marks" aria-labelledby="dash-marks-heading">
+              <h2 id="dash-marks-heading">Marks</h2>
+              <p class="marks-summary" id="dm-summary" hidden></p>
+              <div class="dash-rows" id="dm-list"></div>
+              <p class="grade-hint" id="dm-weights" hidden></p>
+              <button class="dash-add" id="dm-add" type="button">+ Add mark</button>
+              <form class="dash-item-form" id="dm-form" novalidate hidden>
+                <div class="marks-fields">
+                  <label class="grade-field marks-name" for="dm-name">Name
+                    <input class="grade-input" id="dm-name" type="text" maxlength="60" placeholder="e.g. Midterm" autocomplete="off" />
+                  </label>
+                  <label class="grade-field marks-exam" id="dm-exam-field" for="dm-exam">Add from my exams
+                    <select class="grade-input" id="dm-exam"></select>
+                  </label>
+                  <label class="grade-field" for="dm-weight">Weight (% of course)
+                    <input class="grade-input" id="dm-weight" type="number" min="0" max="100" step="any" inputmode="decimal" placeholder="30" />
+                  </label>
+                  <label class="grade-field" for="dm-score">Score
+                    <input class="grade-input" id="dm-score" type="number" min="0" step="any" inputmode="decimal" aria-describedby="dm-score-hint" />
+                  </label>
+                  <label class="grade-field" for="dm-out-of">Out of
+                    <input class="grade-input" id="dm-out-of" type="number" min="0" step="any" inputmode="decimal" placeholder="100" />
+                  </label>
+                </div>
+                <p class="grade-hint" id="dm-score-hint">Leave the score empty until it's marked. Leave "Out of" empty for a percentage.</p>
+                <p class="form-error" id="dm-error" role="alert"></p>
+                <div class="course-form-actions">
+                  <button class="button button-primary" type="submit" id="dm-submit">Add</button>
+                  <button class="button button-secondary" type="button" id="dm-cancel">Cancel</button>
+                  <button class="button button-secondary course-delete-button" type="button" id="dm-delete">Delete</button>
+                </div>
+              </form>
+              <div class="marks-grades" id="dm-grades" hidden>
+                <div class="grade-field">
+                  <span><label for="dm-final">Final grade</label> <span class="dash-tag dash-tag-exam" id="dm-by-you">Set by you</span></span>
+                  <select class="grade-input" id="dm-final" data-focus-key="dm-final"></select>
+                </div>
+                <label class="grade-field" for="dm-target">Target grade
+                  <select class="grade-input" id="dm-target" data-focus-key="dm-target"></select>
+                </label>
+              </div>
+              <p class="marks-need" id="dm-need" role="status" hidden></p>
+              <p class="grade-hint marks-no-scale" id="dm-no-scale" hidden>To see letter grades, <a href="#grades/settings">set your grading scale</a>.</p>
+            </section>
             <section class="dash-box" aria-labelledby="dash-notes-heading">
               <h2 id="dash-notes-heading">Notes</h2>
               <div class="dash-rows" id="dash-notes"></div>
@@ -367,6 +412,159 @@
                 <div class="dash-goal-bar" id="dash-goal-bar" role="progressbar" aria-label="Weekly focus goal" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="dash-goal-fill" id="dash-goal-fill"></div></div>
                 <p class="dash-goal-label" id="dash-goal-label"></p>
               </div>
+            </section>
+          </div>
+        </section>
+
+        <section class="app-page" id="grades-page" role="tabpanel" aria-labelledby="grades-tab" hidden>
+          <div class="hero">
+            <div>
+              <p class="eyebrow">Where you stand</p>
+              <h1>Grades</h1>
+            </div>
+          </div>
+          <nav class="grade-sections" aria-label="Grades sections">
+            <a id="grades-overview-link" href="#grades">Overview</a>
+            <a id="grades-past-link" href="#grades/past">Past semesters</a>
+            <a id="grades-settings-link" href="#grades/settings">Settings</a>
+          </nav>
+
+          <div id="grades-overview">
+            <div class="course-empty" id="grades-setup" hidden>
+              <p class="course-empty-title">Set your grading scale to see your GPA.</p>
+              <p class="course-empty-copy">Universities grade differently, so nothing is worked out until you confirm yours.</p>
+              <div class="course-empty-actions"><a class="button button-primary" href="#grades/settings">Open Settings</a></div>
+            </div>
+            <div class="grade-stack" id="grades-summary" hidden>
+              <div class="grade-figures" id="grade-figures"></div>
+              <section class="dash-box" id="finish-panel" aria-labelledby="finish-title" hidden>
+                <h2 id="finish-title">Finish semester</h2>
+                <form id="finish-form" novalidate>
+                  <label class="grade-field finish-name" for="finish-name">Semester name
+                    <input class="grade-input" id="finish-name" type="text" maxlength="60" placeholder="e.g. Year 1 Sem 1" autocomplete="off" />
+                  </label>
+                  <div id="finish-rows"></div>
+                  <p class="grade-hint">Removing a course deletes its classes. Its exams, to-dos, notes and focus time stay without a course. Courses you keep start again with no marks.</p>
+                  <p class="form-error" id="finish-error" role="alert"></p>
+                  <div class="course-form-actions">
+                    <button class="button button-primary" type="submit">Save semester</button>
+                    <button class="button button-secondary" type="button" id="finish-cancel">Cancel</button>
+                  </div>
+                </form>
+              </section>
+              <section class="dash-box" aria-labelledby="grade-courses-title">
+                <div class="grade-box-head">
+                  <h2 id="grade-courses-title">This semester's courses</h2>
+                  <button class="button button-secondary" id="finish-button" type="button" aria-controls="finish-panel">Finish semester</button>
+                </div>
+                <div class="dash-rows" id="grade-courses"></div>
+                <div class="grade-left-out" id="grade-left-out" hidden>
+                  <h3>Not counted yet</h3>
+                  <ul id="grade-left-out-list"></ul>
+                </div>
+              </section>
+              <section class="dash-box" aria-labelledby="grade-target-title">
+                <h2 id="grade-target-title">What do I need?</h2>
+                <form id="grade-target-form" novalidate>
+                  <label class="grade-field grade-target-field" for="grade-target">Target CGPA
+                    <input class="grade-input" id="grade-target" type="number" min="0" step="any" inputmode="decimal" placeholder="e.g. 3.5" />
+                  </label>
+                </form>
+                <p class="form-error" id="grade-target-error" role="alert"></p>
+                <p class="marks-need" id="grade-target-need" role="status" hidden></p>
+              </section>
+            </div>
+          </div>
+
+          <div id="grades-past" hidden>
+            <div class="course-empty" id="past-setup" hidden>
+              <p class="course-empty-title">Set your grading scale first.</p>
+              <p class="course-empty-copy">Past results need to know your maximum GPA.</p>
+              <div class="course-empty-actions"><a class="button button-primary" href="#grades/settings">Open Settings</a></div>
+            </div>
+            <div class="grade-stack" id="past-content" hidden>
+              <section class="dash-box" aria-labelledby="ps-start-title">
+                <h2 id="ps-start-title">Starting CGPA</h2>
+                <p class="grade-hint">Everything <strong>before</strong> the first semester listed here. Don't include semesters you list below.</p>
+                <form id="ps-start-form" novalidate>
+                  <div class="past-start">
+                    <label class="grade-field" for="ps-start-gpa">CGPA so far
+                      <input class="grade-input" id="ps-start-gpa" type="number" min="0" step="any" inputmode="decimal" />
+                    </label>
+                    <label class="grade-field" for="ps-start-credits">Credits that counted
+                      <input class="grade-input" id="ps-start-credits" type="number" min="0" step="any" inputmode="decimal" />
+                    </label>
+                    <button class="button button-primary" type="submit">Save</button>
+                    <button class="button button-secondary" id="ps-start-clear" type="button">Clear</button>
+                  </div>
+                  <p class="form-error" id="ps-start-error" role="alert"></p>
+                </form>
+                <p class="past-sum" id="ps-sum"></p>
+              </section>
+              <section class="dash-box" id="ps-chart-box" aria-labelledby="ps-chart-title" hidden>
+                <h2 id="ps-chart-title">Progress</h2>
+                <p class="chart-legend" aria-hidden="true"><span class="chart-key chart-key-bar"></span>Semester GPA <span class="chart-key chart-key-line"></span>CGPA</p>
+                <div class="chart-holder" id="ps-chart"></div>
+              </section>
+              <p class="dash-empty" id="ps-empty">No past semesters yet. Add one below, or use Finish semester when this one ends.</p>
+              <div class="grade-stack" id="ps-list"></div>
+              <section class="dash-box" aria-labelledby="ps-add-title">
+                <h2 id="ps-add-title">Add a past semester</h2>
+                <form class="past-add" id="ps-add-form" novalidate>
+                  <input class="grade-input" id="ps-name" type="text" maxlength="60" placeholder="e.g. Year 1 Sem 1" aria-label="Semester name" autocomplete="off" />
+                  <button class="button button-primary" type="submit">Add semester</button>
+                </form>
+                <p class="form-error" id="ps-add-error" role="alert"></p>
+              </section>
+              <div id="ps-form-home" hidden>
+                <form class="dash-item-form" id="pc-form" novalidate hidden>
+                  <div class="marks-fields">
+                    <label class="grade-field past-wide" for="pc-name">Course name
+                      <input class="grade-input" id="pc-name" type="text" maxlength="120" autocomplete="off" />
+                    </label>
+                    <label class="grade-field" for="pc-code"><span>Code <span class="field-optional">optional</span></span>
+                      <input class="grade-input" id="pc-code" type="text" maxlength="40" autocomplete="off" />
+                    </label>
+                    <label class="grade-field" for="pc-credits">Credits
+                      <input class="grade-input" id="pc-credits" type="number" min="0" max="30" step="any" inputmode="decimal" />
+                    </label>
+                    <label class="grade-field" for="pc-grade">Grade
+                      <select class="grade-input" id="pc-grade"></select>
+                    </label>
+                    <label class="grade-field" id="pc-letter-field" for="pc-letter">Letter
+                      <input class="grade-input" id="pc-letter" type="text" maxlength="8" autocomplete="off" />
+                    </label>
+                    <label class="grade-field" id="pc-points-field" for="pc-points">Points
+                      <input class="grade-input" id="pc-points" type="number" min="0" step="any" inputmode="decimal" />
+                    </label>
+                  </div>
+                  <label class="past-check"><input type="checkbox" id="pc-excluded" /> Don't count in GPA <span class="grade-hint">for an attempt you retook, if your university replaces it</span></label>
+                  <p class="form-error" id="pc-error" role="alert"></p>
+                  <div class="course-form-actions">
+                    <button class="button button-primary" type="submit" id="pc-submit">Add</button>
+                    <button class="button button-secondary" type="button" id="pc-cancel">Cancel</button>
+                    <button class="button button-secondary course-delete-button" type="button" id="pc-delete">Delete</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+
+          <div id="grades-settings" hidden>
+            <section class="dash-box grade-settings" aria-labelledby="gs-title">
+              <h2 id="gs-title">Grading scale</h2>
+              <p class="grade-hint" id="gs-example">This is an example. Change it to match your university.</p>
+              <form id="gs-form" novalidate>
+                <label class="grade-field" for="gs-max">Maximum GPA
+                  <input class="grade-input" id="gs-max" type="number" min="0" max="100" step="any" inputmode="decimal" />
+                </label>
+                <div class="scale-row scale-head" aria-hidden="true"><span>Letter</span><span>From %</span><span>Points</span><span></span></div>
+                <div id="gs-rows"></div>
+                <button class="dash-add" id="gs-add" type="button">+ Add grade</button>
+                <p class="grade-hint">Pass, Fail (not counted) and Withdrawn are always available and never affect your GPA.</p>
+                <p class="form-error" id="gs-error" role="alert"></p>
+                <button class="button button-primary" type="submit">Save my scale</button>
+              </form>
             </section>
           </div>
         </section>

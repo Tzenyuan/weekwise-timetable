@@ -3,6 +3,7 @@ import { init as initTimetable } from "./timetable.js";
 import { init as initStudy } from "./study.js";
 import { init as initNotes } from "./notes.js";
 import { init as initCourses, showCourses } from "./courses.js";
+import { init as initGrades, showGrades } from "./grades.js";
 import { init as initToday, showToday } from "./today.js";
 import { createStore } from "./store.js";
 import { markdownToSafeHtml } from "./editor.js";
@@ -23,8 +24,8 @@ const autoSaveStatus = document.getElementById("auto-save-status");
 const autoSaveLabel = document.getElementById("auto-save-label");
 let toastTimer;
 
-// Optional { actionLabel, onAction } adds a small button (e.g. Undo) inside the toast.
-function showToast(message, { actionLabel, onAction } = {}) {
+// Optional { actionLabel, onAction } adds a small button (e.g. Undo) inside the toast; duration is in ms.
+function showToast(message, { actionLabel, onAction, duration = actionLabel ? 6000 : 2500 } = {}) {
   toast.textContent = message;
   if (actionLabel && typeof onAction === "function") {
     const button = document.createElement("button");
@@ -40,7 +41,7 @@ function showToast(message, { actionLabel, onAction } = {}) {
   }
   toast.classList.add("visible");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(hideToast, actionLabel ? 6000 : 2500);
+  toastTimer = setTimeout(hideToast, duration);
 }
 function hideToast() {
   clearTimeout(toastTimer);
@@ -74,24 +75,29 @@ const pages = {
   today: ["today-page", "today-tab", "#today"],
   planner: ["planner-page", "planner-tab", "#timetable"],
   courses: ["courses-page", "courses-tab", "#courses"],
+  grades: ["grades-page", "grades-tab", "#grades"],
   study: ["study-page", "study-tab", "#study-hub"],
   notes: ["notes-page", "notes-tab", "#notes"],
   profile: ["profile-page", null, "#profile"] // reached from the header account button, not a tab
 };
-const pagesByHash = { "#today": "today", "#timetable": "planner", "#study-hub": "study", "#notes": "notes", "#courses": "courses", "#profile": "profile" };
+const pagesByHash = { "#today": "today", "#timetable": "planner", "#study-hub": "study", "#notes": "notes", "#courses": "courses", "#grades": "grades", "#profile": "profile" };
 
-// "#courses/<id>" opens a course page; anything unknown falls back to Today.
+// "#courses/<id>" opens a course page and "#grades/<section>" a part of Grades (`sub` holds the id or
+// section); anything unknown falls back to Today.
 function parseHash(hash) {
   const match = /^#courses\/(.+)$/.exec(hash);
   if (match) {
     let courseId = null;
     try { courseId = decodeURIComponent(match[1]); } catch { courseId = null; }
-    return { page: "courses", courseId };
+    return { page: "courses", sub: courseId };
   }
-  return { page: pagesByHash[hash] || "today", courseId: null };
+  const section = /^#grades\/(past|settings)$/.exec(hash);
+  if (section) return { page: "grades", sub: section[1] };
+  if (hash.startsWith("#grades/")) return { page: "grades", sub: null };
+  return { page: pagesByHash[hash] || "today", sub: null };
 }
 
-function showPage(page, courseId = null) {
+function showPage(page, sub = null) {
   const selectedPage = pages[page] ? page : "today";
   Object.entries(pages).forEach(([name, [pageId, tabId]]) => {
     document.getElementById(pageId).hidden = name !== selectedPage;
@@ -100,12 +106,16 @@ function showPage(page, courseId = null) {
   if (selectedPage === "today") showToday();
   if (selectedPage === "profile") showProfile();
   let nextHash = pages[selectedPage][2];
-  if (selectedPage === "courses" && showCourses(courseId)) nextHash = `#courses/${encodeURIComponent(courseId)}`;
+  if (selectedPage === "courses" && showCourses(sub)) nextHash = `#courses/${encodeURIComponent(sub)}`;
+  if (selectedPage === "grades") {
+    showGrades(sub);
+    if (sub) nextHash = `#grades/${sub}`;
+  }
   if (window.location.hash !== nextHash) window.history.replaceState(null, "", nextHash);
 }
 function route() {
-  const { page, courseId } = parseHash(window.location.hash);
-  showPage(page, courseId);
+  const { page, sub } = parseHash(window.location.hash);
+  showPage(page, sub);
 }
 // In-app navigation: adds a history entry, then shows the page straight away.
 function navigate(hash) {
@@ -181,6 +191,7 @@ initTimetable(context);
 initStudy(context);
 initNotes(context);
 initCourses(context);
+initGrades(context);
 initToday(context);
 initWelcome(context);
 initProfile(context, { onSignedOut: welcomeAfterSignOut, onSignedIn: watchGoogleSession });
@@ -241,6 +252,7 @@ window.addEventListener("storage", event => {
 document.getElementById("today-tab").addEventListener("click", () => navigate("#today"));
 document.getElementById("planner-tab").addEventListener("click", () => navigate("#timetable"));
 document.getElementById("courses-tab").addEventListener("click", () => navigate("#courses"));
+document.getElementById("grades-tab").addEventListener("click", () => navigate("#grades"));
 document.getElementById("study-tab").addEventListener("click", () => navigate("#study-hub"));
 document.getElementById("notes-tab").addEventListener("click", () => navigate("#notes"));
 window.addEventListener("hashchange", route);

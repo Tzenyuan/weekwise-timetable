@@ -100,6 +100,10 @@ test("deleteCourseMessage: singular for one class, plural otherwise", () => {
   assert.equal(deleteCourseMessage("Calc", 0), `Delete "Calc"? Its 0 classes will be removed. ${tail}`);
   assert.equal(deleteCourseMessage("Calc", 1), `Delete "Calc"? Its 1 class will be removed. ${tail}`);
   assert.equal(deleteCourseMessage("Calc", 2), `Delete "Calc"? Its 2 classes will be removed. ${tail}`);
+  assert.equal(deleteCourseMessage("Calc", 2, 3), `Delete "Calc"? Its 2 classes and 3 marks will be removed. ${tail}`);
+  assert.equal(deleteCourseMessage("Calc", 1, 1), `Delete "Calc"? Its 1 class and 1 mark will be removed. ${tail}`);
+  assert.equal(deleteCourseMessage("Calc", 1, 2, { final: { kind: "pass", letter: null }, target: "A" }), `Delete "Calc"? Its 1 class, 2 marks and final grade will be removed. ${tail}`);
+  assert.equal(deleteCourseMessage("Calc", 0, 0, { final: null, target: "A" }), `Delete "Calc"? Its 0 classes and target grade will be removed. ${tail}`);
 });
 
 test("noteText strips tags and decodes entities, including inside code blocks", () => {

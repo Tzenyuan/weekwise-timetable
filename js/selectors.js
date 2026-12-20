@@ -71,10 +71,14 @@ export function comingUp(data, courseId, today) {
   return items.sort((a, b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind));
 }
 
-// The confirm text shown before deleting a course with `count` classes.
-export function deleteCourseMessage(name, count) {
-  const noun = count === 1 ? "class" : "classes";
-  return `Delete "${name}"? Its ${count} ${noun} will be removed. Its exams, to-dos, notes and focus history will be kept without a course.`;
+// The confirm text shown before deleting a course with `count` classes. `grade` is its courseGrades item.
+export function deleteCourseMessage(name, count, marks = 0, grade = null) {
+  const parts = [`${count} ${count === 1 ? "class" : "classes"}`];
+  if (marks > 0) parts.push(`${marks} ${marks === 1 ? "mark" : "marks"}`);
+  if (grade?.final) parts.push("final grade");
+  else if (grade?.target) parts.push("target grade");
+  const lost = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
+  return `Delete "${name}"? Its ${lost} will be removed. Its exams, to-dos, notes and focus history will be kept without a course.`;
 }
 
 const ENTITIES = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&nbsp;": " " };

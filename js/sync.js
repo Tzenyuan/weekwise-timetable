@@ -1,13 +1,14 @@
 // Sync rules with no DOM, no storage and no Firebase: how device data and cloud documents combine.
-// Keys are "<type>/<id>" (and "settings/semester"); cloud document ids are the same with "_".
+// Keys are "<type>/<id>" (and "settings/<name>" for the single objects in SETTINGS); cloud document ids are the same with "_".
 // Cloud docs as the adapter delivers them: { id, doc } where doc holds the item's fields, editedAt
 // (device time of the edit), updatedAtMs (server time, null while the write is still local),
 // deletedAt for a tombstone, and migrated: true when editedAt was only the version 4 conversion stamp.
-import { SYNC_TYPES, emptyData, normalizeData, changeTime } from "./store.js";
+import { SYNC_TYPES, SETTINGS, emptyData, normalizeData, changeTime, courseGradeId } from "./store.js";
 import { parseLocalDate, weekdayIndex } from "./ui.js";
 
 const SEMESTER_KEY = "settings/semester";
-const ID_PREFIX = { courses: "c", classes: "k", classChanges: "x", exams: "e", todos: "t", notes: "n", focusSessions: "f" };
+const ID_PREFIX = { courses: "c", classes: "k", classChanges: "x", exams: "e", todos: "t", notes: "n", focusSessions: "f",
+  assessments: "a", courseGrades: "g", pastSemesters: "s", pastCourses: "p" };
 const DOC_ONLY = ["editedAt", "updatedAtMs", "updatedAt", "deletedAt", "migrated"];
 const KEEP_BOTH_SUFFIX = " (from this device)";
 
@@ -18,6 +19,11 @@ const splitKey = (key) => {
   const at = key.indexOf("/");
   return [key.slice(0, at), key.slice(at + 1)];
 };
+// "semester" for "settings/semester"; null for an item's key or a setting this version doesn't know.
+const settingOf = (key) => {
+  const [type, name] = splitKey(key);
+  return type === "settings" && SETTINGS.includes(name) ? name : null;
+};
 const timeMs = (iso) => (typeof iso === "string" && iso !== "" ? Date.parse(iso) : -Infinity);
 const bare = (value) => JSON.stringify({ ...value, updatedAt: undefined });
 const nameKey = (name) => String(name ?? "").trim().toLocaleLowerCase();
@@ -26,7 +32,7 @@ const nameKey = (name) => String(name ?? "").trim().toLocaleLowerCase();
 function keysOf(data) {
   const keys = [];
   for (const type of SYNC_TYPES) for (const item of data[type]) keys.push(`${type}/${item.id}`);
-  if (data.semester) keys.push(SEMESTER_KEY);
+  for (const name of SETTINGS) if (data[name]) keys.push(`settings/${name}`);
   return keys;
 }
 function findItem(data, key) {
@@ -36,10 +42,11 @@ function findItem(data, key) {
 
 // The cloud document for one key of the device data, or null when the data no longer knows it.
 export function docFor(data, key) {
-  if (key === SEMESTER_KEY) {
-    if (!data.semester) return null;
-    const { start, weeks, breaks, updatedAt } = data.semester;
-    return { id: docId(key), doc: { start, weeks, breaks, editedAt: updatedAt } };
+  const setting = settingOf(key);
+  if (setting) {
+    if (!data[setting]) return null;
+    const { updatedAt, ...fields } = data[setting];
+    return { id: docId(key), doc: { ...fields, editedAt: updatedAt } };
   }
   const item = findItem(data, key);
   if (item) {
@@ -62,9 +69,13 @@ export function effectiveTime(doc) {
 // Put one cloud document into `data` (mutating it), replacing whatever the device has for that key.
 function applyDoc(data, key, doc) {
   const iso = new Date(effectiveTime(doc)).toISOString();
-  if (key === SEMESTER_KEY) {
+  const setting = settingOf(key);
+  if (setting) {
+    const value = { ...doc };
+    for (const field of DOC_ONLY) delete value[field];
     // A version 4 device writes no breaks.
-    data.semester = { start: doc.start, weeks: doc.weeks, breaks: Array.isArray(doc.breaks) ? doc.breaks : [], updatedAt: iso };
+    if (setting === "semester" && !Array.isArray(value.breaks)) value.breaks = [];
+    data[setting] = { ...value, updatedAt: iso };
     return;
   }
   const [type, id] = splitKey(key);
@@ -82,7 +93,7 @@ function applyDoc(data, key, doc) {
 const usableDoc = ({ id, doc }) => {
   if (typeof id !== "string" || !id.includes("_") || !doc || typeof doc !== "object") return false;
   const key = keyOf(id);
-  return key === SEMESTER_KEY || SYNC_TYPES.includes(splitKey(key)[0]);
+  return settingOf(key) !== null || SYNC_TYPES.includes(splitKey(key)[0]);
 };
 const addPending = (data, keys) => { data.pendingSync = [...new Set([...(data.pendingSync ?? []), ...keys])].sort(); };
 
@@ -140,7 +151,7 @@ export function foldCourses(data, nowIso) {
     out.deleted[`courses/${id}`] = nowIso;
     changedKeys.push(`courses/${id}`);
   }
-  for (const type of ["classes", "exams", "todos", "notes", "focusSessions"]) {
+  for (const type of ["classes", "exams", "todos", "notes", "focusSessions", "assessments"]) {
     for (const item of out[type]) {
       if (!moved.has(item.courseId)) continue;
       item.courseId = moved.get(item.courseId);
@@ -148,35 +159,58 @@ export function foldCourses(data, nowIso) {
       changedKeys.push(`${type}/${item.id}`);
     }
   }
+  // A course's grade has an id made from the course, so it moves to a new one; the later edit stays.
+  for (const grade of out.courseGrades.filter((g) => moved.has(g.courseId))) {
+    const courseId = moved.get(grade.courseId);
+    const id = courseGradeId(courseId);
+    const theirs = out.courseGrades.find((g) => g.id === id);
+    out.courseGrades = out.courseGrades.filter((g) => g !== grade);
+    out.deleted[`courseGrades/${grade.id}`] = nowIso;
+    changedKeys.push(`courseGrades/${grade.id}`);
+    if (theirs && timeMs(theirs.updatedAt) >= timeMs(grade.updatedAt)) continue;
+    out.courseGrades = out.courseGrades.filter((g) => g !== theirs);
+    out.courseGrades.push({ ...grade, id, courseId, updatedAt: nowIso });
+    delete out.deleted[`courseGrades/${id}`];
+    changedKeys.push(`courseGrades/${id}`);
+  }
   if (moved.has(out.lastFocusCourseId)) out.lastFocusCourseId = moved.get(out.lastFocusCourseId);
   return { data: out, changedKeys };
 }
 
-// One-week changes whose class was deleted, or moved to another weekday, on some device: they get a
-// tombstone, so the cloud copy goes too. A change whose class just isn't here yet is left alone,
+// Items whose parent was deleted on some device (a class's one-week changes, a course's marks and
+// grade, a past semester's courses), and one-week changes whose class moved to another weekday: they
+// get a tombstone, so the cloud copy goes too. An item whose parent just isn't here yet is left alone,
 // because a large upload arrives in parts.
-export function dropStrayChanges(data, nowIso) {
+const PARENTS = [
+  ["classChanges", "classes", "classId"],
+  ["assessments", "courses", "courseId"],
+  ["courseGrades", "courses", "courseId"],
+  ["pastCourses", "pastSemesters", "semesterId"],
+];
+export function dropStrays(data, nowIso) {
   const out = structuredClone(data);
   out.deleted ??= {};
-  const classes = new Map(out.classes.map((cls) => [cls.id, cls]));
   const changedKeys = [];
-  out.classChanges = out.classChanges.filter((change) => {
-    const cls = classes.get(change.classId);
-    const stray = cls ? parseLocalDate(change.date) !== null && weekdayIndex(change.date) !== cls.day
-      : Boolean(out.deleted[`classes/${change.classId}`]);
-    if (!stray) return true;
-    const key = `classChanges/${change.id}`;
-    out.deleted[key] = timeMs(change.updatedAt) > timeMs(nowIso) ? change.updatedAt : nowIso;
-    changedKeys.push(key);
-    return false;
-  });
+  for (const [type, parentType, field] of PARENTS) {
+    const parents = new Map(out[parentType].map((item) => [item.id, item]));
+    out[type] = out[type].filter((item) => {
+      const parent = parents.get(item[field]);
+      const wrongDay = type === "classChanges" && parent && parseLocalDate(item.date) !== null && weekdayIndex(item.date) !== parent.day;
+      const stray = parent ? wrongDay : Boolean(out.deleted[`${parentType}/${item[field]}`]);
+      if (!stray) return true;
+      const key = `${type}/${item.id}`;
+      out.deleted[key] = timeMs(item.updatedAt) > timeMs(nowIso) ? item.updatedAt : nowIso;
+      changedKeys.push(key);
+      return false;
+    });
+  }
   return { data: out, changedKeys };
 }
 
 // Both clean-ups after cloud data came in, before normalising.
 function tidy(data, nowIso) {
   const folded = foldCourses(data, nowIso);
-  const kept = dropStrayChanges(folded.data, nowIso);
+  const kept = dropStrays(folded.data, nowIso);
   return { data: kept.data, changedKeys: [...folded.changedKeys, ...kept.changedKeys] };
 }
 
@@ -218,8 +252,9 @@ export function firstSignIn(device, cloudDocs, choice, { newId, nowIso }) {
     const out = { ...structuredClone(device), deleted: {}, pendingSync: [] };
     const pending = keysOf(out);
     for (const key of keysOf(cloud)) {
-      if (key === SEMESTER_KEY) {
-        if (!out.semester) out.semester = cloud.semester; // nothing here to replace it with
+      const setting = settingOf(key);
+      if (setting) {
+        out[setting] ??= cloud[setting]; // nothing here to replace it with
         continue;
       }
       if (!findItem(out, key)) {
@@ -261,12 +296,15 @@ export function firstSignIn(device, cloudDocs, choice, { newId, nowIso }) {
       }
     }
   }
-  if (device.semester) {
-    const theirs = out.semester;
-    const real = deviceReal(device.semester.updatedAt) && !migratedKeys.has(SEMESTER_KEY);
-    if (!theirs || (bare(theirs) !== bare(device.semester) && real && timeMs(device.semester.updatedAt) > timeMs(theirs.updatedAt))) {
-      out.semester = structuredClone(device.semester);
-      pending.push(SEMESTER_KEY);
+  for (const name of SETTINGS) {
+    const mine = device[name];
+    if (!mine) continue;
+    const key = `settings/${name}`;
+    const theirs = out[name];
+    const real = deviceReal(mine.updatedAt) && !migratedKeys.has(key);
+    if (!theirs || (bare(theirs) !== bare(mine) && real && timeMs(mine.updatedAt) > timeMs(theirs.updatedAt))) {
+      out[name] = structuredClone(mine);
+      pending.push(key);
     }
   }
   const folded = tidy(out, nowIso);
