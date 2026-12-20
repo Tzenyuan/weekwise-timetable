@@ -252,6 +252,29 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .course-card.compact { padding-top: 4px; padding-bottom: 3px; }
 .course-card.compact .course-meta { display: none; }
 .course-card.compact .course-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+/* cards that share a slot sit side by side a little, so each can still be tapped */
+.course-card { left: calc(5px + var(--stack, 0) * 22px); }
+.course-tag {
+  display: block; width: fit-content; max-width: 100%; margin-bottom: 2px; padding: 0 4px;
+  border: 1px solid var(--line); background: var(--pop); color: var(--pop-ink);
+  font-size: 9px; font-weight: 900; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.course-card.is-cancelled {
+  border-style: dashed; box-shadow: none; color: var(--muted);
+  background: repeating-linear-gradient(-45deg, var(--paper) 0 7px, color-mix(in srgb, var(--ink) 9%, var(--paper)) 7px 9px);
+}
+.course-card.is-cancelled:hover { z-index: auto; box-shadow: none; }
+.course-card.is-cancelled .course-name { text-decoration: line-through; text-decoration-thickness: 2px; }
+.course-card.is-cancelled .course-tag { background: var(--paper); color: var(--ink); }
+/* too short for the tag: a corner flag marks a one-week change, the strike-through a cancelled class */
+.course-card.tiny { padding-top: 1px; padding-bottom: 0; }
+.course-card.tiny .course-tag { display: none; }
+.course-card.tiny .course-name { -webkit-line-clamp: 1; }
+.course-card.tiny.is-changed::after {
+  content: ""; position: absolute; top: 0; right: 0; border: 7px solid var(--line); border-left-color: transparent; border-bottom-color: transparent;
+}
+.week-banner { padding: 12px 20px; border-bottom: var(--bw) solid var(--line); background: var(--pop-surface); color: var(--pop-surface-ink); font-size: 14px; line-height: 1.45; }
+.week-banner strong { display: block; font-size: 17px; font-weight: 900; font-stretch: var(--wide); }
 .empty-state { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; text-align: center; font-size: 14px; font-weight: 700; line-height: 1.6; }
 .empty-state > div { padding: 16px 22px; border: var(--bw-sm) dashed var(--line); background: var(--paper); }
 .empty-state span { display: block; margin-bottom: 4px; font-size: 26px; }
@@ -266,6 +289,13 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .semester-field:not(.weeks) { flex: 1; }
 .semester-field input { width: 100%; height: 38px; padding: 0 9px; font-size: 13px; }
 .semester-field.weeks input { width: 76px; }
+.break-weeks { margin-bottom: 16px; }
+.break-weeks-head { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 8px; font-size: 12px; font-weight: 700; }
+.break-weeks-count { color: var(--muted); }
+.break-weeks-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 5px; max-height: 200px; overflow-y: auto; padding: 3px; margin: -3px; }
+.break-chip { height: 36px; padding: 0; border: 1px solid var(--line); background: var(--paper); color: var(--ink); font-size: 12px; font-weight: 700; }
+.break-chip:hover { background: color-mix(in srgb, var(--pop) 35%, var(--paper)); }
+.break-chip[aria-pressed="true"] { border-width: var(--bw-sm); background: var(--pop); color: var(--pop-ink); font-weight: 900; box-shadow: inset 0 -4px 0 var(--pop-ink); }
 .semester-progress-row { display: flex; align-items: center; gap: 12px; }
 .semester-progress { flex: 1; height: 20px; overflow: hidden; border: var(--bw-sm) solid var(--line); background: var(--paper); }
 .semester-progress-fill {
@@ -277,10 +307,20 @@ input[type="checkbox"] { accent-color: var(--accent); }
 
 .form-panel { padding: 22px; }
 .panel-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+.form-close { margin-left: auto; }
+.form-close[hidden] { display: none; }
+.form-close:not([hidden]) + .heading-icon { display: none; }
 .heading-icon {
   width: 34px; height: 34px; display: grid; place-items: center;
   border: var(--bw-sm) solid var(--line); background: var(--accent); color: var(--accent-ink); font-size: 18px;
 }
+.occurrence { margin-bottom: 18px; padding: 14px; border: var(--bw-sm) solid var(--line); background: color-mix(in srgb, var(--pop) 18%, var(--paper)); }
+.occurrence-title { margin: 0 0 8px; font-size: 15px; font-weight: 900; outline-offset: 3px; }
+.occurrence-status { margin: 0 0 10px; font-size: 13px; font-weight: 700; line-height: 1.45; overflow-wrap: anywhere; }
+.occurrence-actions { display: grid; gap: 10px; }
+.occurrence-actions .button { width: 100%; }
+#occurrence-form { margin-top: 16px; }
+.occurrence [hidden] { display: none !important; }
 .field { margin: 0 0 14px; }
 .field label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 700; }
 .field input, .field select { width: 100%; height: 42px; padding: 0 11px; font-size: 14px; }
@@ -728,6 +768,8 @@ button.today-next-main { cursor: pointer; }
 button.today-row { cursor: pointer; }
 button.today-row:hover, .today-row-link:hover { background: color-mix(in srgb, var(--pop) 45%, var(--paper)); }
 .today-class[data-state="done"] { opacity: .5; }
+.today-class[data-state="cancelled"] { opacity: .65; border-style: dashed; }
+.today-class[data-state="cancelled"] .today-row-title { text-decoration: line-through; text-decoration-thickness: 2px; }
 .today-class[data-state="now"] { background: color-mix(in srgb, var(--pop) 35%, var(--paper)); font-weight: 800; }
 .today-mark { flex: 0 0 1.2em; text-align: center; font-weight: 900; }
 .today-row-time { flex: 0 0 auto; font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -970,6 +1012,7 @@ body {
   .hero-copy { margin-top: 3px; font-size: 9pt; }
   .workspace { display: block; }
   .schedule-panel { overflow: visible; border: 0; box-shadow: none; }
+  .week-banner { padding: 4px 0; border: 0; background: none; color: #222; }
   .grid-scroll { overflow: visible; }
   .timetable { min-width: 0; }
   .day-headings { border-bottom: 1px solid #ccc; }

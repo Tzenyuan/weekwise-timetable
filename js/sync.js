@@ -4,9 +4,10 @@
 // (device time of the edit), updatedAtMs (server time, null while the write is still local),
 // deletedAt for a tombstone, and migrated: true when editedAt was only the version 4 conversion stamp.
 import { SYNC_TYPES, emptyData, normalizeData, changeTime } from "./store.js";
+import { parseLocalDate, weekdayIndex } from "./ui.js";
 
 const SEMESTER_KEY = "settings/semester";
-const ID_PREFIX = { courses: "c", classes: "k", exams: "e", todos: "t", notes: "n", focusSessions: "f" };
+const ID_PREFIX = { courses: "c", classes: "k", classChanges: "x", exams: "e", todos: "t", notes: "n", focusSessions: "f" };
 const DOC_ONLY = ["editedAt", "updatedAtMs", "updatedAt", "deletedAt", "migrated"];
 const KEEP_BOTH_SUFFIX = " (from this device)";
 
@@ -37,8 +38,8 @@ function findItem(data, key) {
 export function docFor(data, key) {
   if (key === SEMESTER_KEY) {
     if (!data.semester) return null;
-    const { start, weeks, updatedAt } = data.semester;
-    return { id: docId(key), doc: { start, weeks, editedAt: updatedAt } };
+    const { start, weeks, breaks, updatedAt } = data.semester;
+    return { id: docId(key), doc: { start, weeks, breaks, editedAt: updatedAt } };
   }
   const item = findItem(data, key);
   if (item) {
@@ -62,7 +63,8 @@ export function effectiveTime(doc) {
 function applyDoc(data, key, doc) {
   const iso = new Date(effectiveTime(doc)).toISOString();
   if (key === SEMESTER_KEY) {
-    data.semester = { start: doc.start, weeks: doc.weeks, updatedAt: iso };
+    // A version 4 device writes no breaks.
+    data.semester = { start: doc.start, weeks: doc.weeks, breaks: Array.isArray(doc.breaks) ? doc.breaks : [], updatedAt: iso };
     return;
   }
   const [type, id] = splitKey(key);
@@ -97,6 +99,11 @@ export function mergeRemote(data, remoteDocs, { nowIso }) {
     const localMs = timeMs(local);
     const remoteTime = effectiveTime(entry.doc);
     if (!Number.isFinite(remoteTime)) continue; // unreadable edit time: ignore the document
+    // This device stored this very semester as version 4, which left the breaks out: take them now.
+    if (key === SEMESTER_KEY && remoteTime === localMs && !pending.has(key)) {
+      applyDoc(out, key, entry.doc);
+      continue;
+    }
     const ownConfirmedWrite = entry.doc.editedAt === local && typeof entry.doc.updatedAtMs === "number";
     if (ownConfirmedWrite) {
       if (remoteTime < localMs) applyDoc(out, key, entry.doc);
@@ -107,7 +114,7 @@ export function mergeRemote(data, remoteDocs, { nowIso }) {
     }
   }
   out.pendingSync = [...pending].sort();
-  const folded = foldCourses(out, nowIso);
+  const folded = tidy(out, nowIso);
   addPending(folded.data, folded.changedKeys);
   return folded.data;
 }
@@ -145,6 +152,34 @@ export function foldCourses(data, nowIso) {
   return { data: out, changedKeys };
 }
 
+// One-week changes whose class was deleted, or moved to another weekday, on some device: they get a
+// tombstone, so the cloud copy goes too. A change whose class just isn't here yet is left alone,
+// because a large upload arrives in parts.
+export function dropStrayChanges(data, nowIso) {
+  const out = structuredClone(data);
+  out.deleted ??= {};
+  const classes = new Map(out.classes.map((cls) => [cls.id, cls]));
+  const changedKeys = [];
+  out.classChanges = out.classChanges.filter((change) => {
+    const cls = classes.get(change.classId);
+    const stray = cls ? parseLocalDate(change.date) !== null && weekdayIndex(change.date) !== cls.day
+      : Boolean(out.deleted[`classes/${change.classId}`]);
+    if (!stray) return true;
+    const key = `classChanges/${change.id}`;
+    out.deleted[key] = timeMs(change.updatedAt) > timeMs(nowIso) ? change.updatedAt : nowIso;
+    changedKeys.push(key);
+    return false;
+  });
+  return { data: out, changedKeys };
+}
+
+// Both clean-ups after cloud data came in, before normalising.
+function tidy(data, nowIso) {
+  const folded = foldCourses(data, nowIso);
+  const kept = dropStrayChanges(folded.data, nowIso);
+  return { data: kept.data, changedKeys: [...folded.changedKeys, ...kept.changedKeys] };
+}
+
 // First sign-in on a device: what to do with the guest data and the account's cloud data.
 // Guest data already taken in by an account on this device counts as nothing to offer.
 export function firstSignInCase({ guestHasData, cloudHasData, guestClaimed }) {
@@ -165,7 +200,7 @@ export function cloudToData(remoteDocs, { nowIso }) {
     applyDoc(data, key, entry.doc);
     if (entry.doc.migrated === true && !entry.doc.deletedAt) migratedKeys.add(key);
   }
-  const folded = foldCourses(data, nowIso);
+  const folded = tidy(data, nowIso);
   return { data: normalizeData(folded.data, { now: () => new Date(nowIso) }), migratedKeys, foldedKeys: folded.changedKeys };
 }
 
@@ -192,7 +227,7 @@ export function firstSignIn(device, cloudDocs, choice, { newId, nowIso }) {
         pending.push(key);
       }
     }
-    const folded = foldCourses(out, nowIso);
+    const folded = tidy(out, nowIso);
     addPending(folded.data, [...pending, ...folded.changedKeys]);
     return finish(folded.data);
   }
@@ -234,7 +269,7 @@ export function firstSignIn(device, cloudDocs, choice, { newId, nowIso }) {
       pending.push(SEMESTER_KEY);
     }
   }
-  const folded = foldCourses(out, nowIso);
+  const folded = tidy(out, nowIso);
   addPending(folded.data, [...pending, ...folded.changedKeys]);
   return finish(folded.data);
 }

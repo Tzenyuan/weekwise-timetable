@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { weekBounds, focusMinutes, nextClass, nextClassLabel, comingUp, deleteCourseMessage, noteText, groupNotes, searchNotes, pickOpenNoteId, inSemester, todayClasses, currentOrNextClass, todayLists, examsSoon, focusToday, deadlineLabel, plannedDaysLabel, boardStartWeek, boardWeek, addDays, boardDayLabel, boardHeading, planTargets, profileStats } from "../js/selectors.js";
+import { weekBounds, focusMinutes, nextClass, nextClassLabel, comingUp, deleteCourseMessage, noteText, groupNotes, searchNotes, pickOpenNoteId, inSemester, todayClasses, currentOrNextClass, todayLists, examsSoon, focusToday, deadlineLabel, plannedDaysLabel, boardStartWeek, boardWeek, addDays, boardDayLabel, boardHeading, planTargets, profileStats, classesOn, semesterWeek, weekStatus, teachingWeeks, semesterEnd, semesterProgress, shortDate, dayMonth, shownDays } from "../js/selectors.js";
 
 test("weekBounds: Sunday belongs to the week starting the previous Monday", () => {
   const { start, end } = weekBounds(new Date(2026, 11, 20, 23, 59));
@@ -410,4 +410,113 @@ test("profileStats: counts, focus this week vs total, soonest upcoming exam", ()
   assert.equal(s.focusWeekMinutes, 25);
   assert.equal(s.focusTotalMinutes, 75);
   assert.deepEqual(s.nextExam, { name: "Today", date: "2026-12-17", daysAway: 0 });
+});
+
+// ---- One-week changes and break weeks ----
+// Semester: Monday 2026-12-07, 4 weeks, week 3 (21-27 Dec) is a break. k1 is Tuesdays 09:00.
+const sem4 = { start: "2026-12-07", weeks: 4, breaks: [3] };
+const change = (date, extra = {}) => ({ id: `x-k1-${date}`, classId: "k1", date, kind: "cancel", ...extra });
+const toThursday = { kind: "change", newDate: "2026-12-17", start: "08:00", end: "09:00", venue: "B2" };
+const weekly = (classChanges = [], semester = sem4) => ({
+  courses: [{ id: "A", name: "Maths", color: "#ff0000" }],
+  classes: [
+    { id: "k1", courseId: "A", type: "lecture", format: "physical", venue: "A1", day: 1, start: "09:00", end: "10:00" },
+    { id: "k2", courseId: "A", type: "lecture", format: "physical", venue: "A1", day: 3, start: "10:00", end: "11:00" },
+  ],
+  classChanges, semester,
+});
+const brief = (list) => list.map((x) => [x.usual.id, x.status, x.cls.start, x.cls.venue]);
+
+test("classesOn: usual, cancelled, and moved to another day", () => {
+  assert.deepEqual(brief(classesOn(weekly(), "2026-12-15")), [["k1", "usual", "09:00", "A1"]]);
+  assert.deepEqual(brief(classesOn(weekly([change("2026-12-15")]), "2026-12-15")), [["k1", "cancelled", "09:00", "A1"]]);
+  const d = weekly([change("2026-12-15", toThursday)]);
+  assert.deepEqual(classesOn(d, "2026-12-15"), []);
+  const thursday = classesOn(d, "2026-12-17");
+  assert.deepEqual(brief(thursday), [["k1", "changed", "08:00", "B2"], ["k2", "usual", "10:00", "A1"]]);
+  assert.equal(thursday[0].usualDate, "2026-12-15");
+  assert.equal(thursday[0].cls.day, 3);
+  assert.equal(thursday[0].course.name, "Maths");
+  assert.deepEqual(brief(classesOn(d, "2026-12-08")), [["k1", "usual", "09:00", "A1"]]);
+});
+
+test("classesOn: nothing in a break or outside the semester, even for a changed class; all weeks without a semester", () => {
+  const inBreak = change("2026-12-22", { kind: "change", newDate: "2026-12-23", start: "09:00", end: "10:00", venue: "B" });
+  assert.deepEqual(classesOn(weekly([inBreak]), "2026-12-22"), []);
+  assert.deepEqual(classesOn(weekly([inBreak]), "2026-12-23"), []);
+  assert.deepEqual(classesOn(weekly(), "2026-12-01"), []);
+  assert.deepEqual(classesOn(weekly(), "2027-01-05"), []);
+  assert.equal(classesOn(weekly([], null), "2027-01-05").length, 1);
+});
+
+test("classesOn: a class moved to a day of week 1 before the semester start still shows", () => {
+  const d = weekly([change("2026-12-08", { kind: "change", newDate: "2026-12-07", start: "09:00", end: "10:00", venue: "B" })],
+    { start: "2026-12-08", weeks: 4, breaks: [] });
+  assert.deepEqual(brief(classesOn(d, "2026-12-07")), [["k1", "changed", "09:00", "B"]]);
+});
+
+test("semester weeks run Monday to Sunday, also for a mid-week start", () => {
+  const wed = { start: "2026-09-09", weeks: 14, breaks: [9] };
+  assert.equal(inSemester("2026-09-08", wed), false);
+  assert.deepEqual(semesterWeek("2026-09-09", wed), { number: 1, isBreak: false });
+  assert.deepEqual(semesterWeek("2026-09-14", wed), { number: 2, isBreak: false });
+  assert.deepEqual(semesterWeek("2026-11-02", wed), { number: 9, isBreak: true });
+  assert.equal(semesterEnd(wed), "2026-12-13");
+  assert.equal(semesterWeek("2026-12-14", wed), null);
+  assert.equal(teachingWeeks(wed), 13);
+});
+
+test("weekStatus: teaching, break, outside, partly inside, no semester", () => {
+  assert.equal(weekStatus("2026-12-14", sem4), "teaching");
+  assert.equal(weekStatus("2026-12-21", sem4), "break");
+  assert.equal(weekStatus("2027-01-04", sem4), "outside");
+  assert.equal(weekStatus("2026-09-07", { start: "2026-09-09", weeks: 14, breaks: [] }), "teaching");
+  assert.equal(weekStatus("2027-01-04", null), "teaching");
+});
+
+test("semesterProgress: the break counts toward the total", () => {
+  const s = { start: "2026-09-07", weeks: 14, breaks: [9] };
+  assert.deepEqual(semesterProgress(s, "2026-11-04"), { percent: 59, label: "Week 9 of 14 · Break · 59% done" });
+  assert.deepEqual(semesterProgress(s, "2026-11-09"), { percent: 64, label: "Week 10 of 14 · 64% done" });
+  assert.deepEqual(semesterProgress(s, "2026-09-01"), { percent: 0, label: "Starts in 1 week · 0% done" });
+  assert.deepEqual(semesterProgress(s, "2026-12-14"), { percent: 100, label: "Semester complete · 100% done" });
+});
+
+test("nextClass skips cancelled classes and breaks, and uses one-week times", () => {
+  const monday = new Date(2026, 11, 14, 8, 0);
+  assert.equal(nextClass(weekly([change("2026-12-15")]), "A", monday).cls.id, "k2");
+  const next = nextClass(weekly([change("2026-12-15", toThursday)]), "A", monday);
+  assert.equal(next.startsAt.getTime(), new Date(2026, 11, 17, 8, 0).getTime());
+  const afterThursday = new Date(2026, 11, 17, 12, 0);
+  const afterBreak = nextClass(weekly(), "A", afterThursday);
+  assert.equal(afterBreak.startsAt.getTime(), new Date(2026, 11, 29, 9, 0).getTime());
+  assert.equal(nextClassLabel(afterBreak, afterThursday), "Next class Tue 29 Dec 09:00 · A1");
+  assert.equal(nextClass(weekly(), "A", new Date(2027, 0, 4)), null);
+});
+
+test("Today lists a cancelled class but never calls it now or next; the board leaves it out", () => {
+  const d = weekly([change("2026-12-15")]);
+  const tuesday = new Date(2026, 11, 15, 8, 30);
+  assert.deepEqual(todayClasses(d, tuesday, sem4).map((x) => x.state), ["cancelled"]);
+  assert.deepEqual(currentOrNextClass(d, tuesday, sem4), { kind: "none" });
+  const { days } = boardWeek(d, "2026-12-14", opts({ semester: sem4 }));
+  assert.deepEqual(days.map((day) => day.classes.length), [0, 0, 0, 1, 0]);
+});
+
+test("shortDate and dayMonth", () => {
+  assert.equal(shortDate("2026-12-15"), "Tue 15 Dec");
+  assert.equal(dayMonth("2026-09-07"), "7 Sep");
+});
+
+test("a weekday class moved to the weekend shows even when weekends are hidden", () => {
+  const saturday = weekly([change("2026-12-15", { kind: "change", newDate: "2026-12-19", start: "09:00", end: "10:00", venue: "B" })]);
+  assert.equal(shownDays(saturday, "2026-12-14", false), 6);
+  assert.equal(shownDays(saturday, "2026-12-07", false), 5);
+  assert.equal(shownDays(saturday, "2026-12-14", true), 7);
+  const { days } = boardWeek(saturday, "2026-12-14", opts({ semester: sem4 }));
+  assert.deepEqual(days.map((day) => day.date).slice(5), ["2026-12-19"]);
+  // A class that is always on the weekend still follows the setting.
+  const usual = weekly();
+  usual.classes[0].day = 5;
+  assert.equal(shownDays(usual, "2026-12-14", false), 5);
 });

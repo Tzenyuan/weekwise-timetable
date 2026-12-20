@@ -29,7 +29,7 @@ test("docFor writes item fields with editedAt, and tombstones with deletedAt", (
   assert.equal(item.doc.title, "Note n1");
   assert.equal("updatedAt" in item.doc, false);
   assert.deepEqual(docFor(d, "notes/n2"), { id: "notes_n2", doc: { deletedAt: T(6), editedAt: T(6) } });
-  assert.deepEqual(docFor(d, "settings/semester").doc, { start: "2026-09-07", weeks: 14, editedAt: T(7) });
+  assert.deepEqual(docFor(d, "settings/semester").doc, { start: "2026-09-07", weeks: 14, breaks: [], editedAt: T(7) });
   assert.equal(docFor(d, "notes/missing"), null);
 });
 
@@ -124,7 +124,7 @@ test("a pending edit's own still-local echo (no server time) changes nothing", (
 test("remote semester replaces an older local one", () => {
   const d = data({ semester: { start: "2026-09-07", weeks: 14, updatedAt: T(5) } });
   const out = mergeRemote(d, [remote("settings/semester", { start: "2026-09-14", weeks: 13 }, T(6))], { nowIso: NOW });
-  assert.deepEqual(out.semester, { start: "2026-09-14", weeks: 13, updatedAt: T(6) });
+  assert.deepEqual(out.semester, { start: "2026-09-14", weeks: 13, breaks: [], updatedAt: T(6) });
 });
 
 test("foldCourses keeps the earliest course and re-points its todo", () => {
@@ -268,4 +268,64 @@ test("a cloud doc with an unreadable edit time is skipped, not thrown", () => {
   const bad = { id: "notes_n1", doc: { ...note("n1"), editedAt: "", updatedAtMs: null } };
   assert.doesNotThrow(() => mergeRemote(data({}), [bad], { nowIso: NOW }));
   assert.doesNotThrow(() => cloudToData([bad], { nowIso: NOW }));
+});
+
+// ---- One-week changes and break weeks ----
+const course = { id: "c1", name: "Maths", createdAt: T(1), updatedAt: T(1) };
+const klass = (extra = {}) => ({ id: "k1", courseId: "c1", day: 1, start: "09:00", end: "10:00", updatedAt: T(1), ...extra });
+const cancelled = (date, updatedAt = T(5)) => ({ id: `x-k1-${date}`, classId: "k1", date, kind: "cancel", updatedAt });
+const timetable = (extra = {}) => data({ courses: [course], classes: [klass()], ...extra });
+const strip = ({ id, updatedAt, ...fields }) => fields;
+const KEY = "classChanges/x-k1-2026-12-15";
+const cancelFields = { classId: "k1", date: "2026-12-15", kind: "cancel" };
+
+test("breaks travel with the semester; a version 4 doc without them means none", () => {
+  const d = data({ semester: { start: "2026-09-07", weeks: 14, breaks: [9], updatedAt: T(5) } });
+  assert.deepEqual(docFor(d, "settings/semester").doc, { start: "2026-09-07", weeks: 14, breaks: [9], editedAt: T(5) });
+  const merged = (fields) => mergeRemote(d, [remote("settings/semester", { start: "2026-09-07", weeks: 14, ...fields }, T(6))], { nowIso: NOW });
+  assert.deepEqual(merged({ breaks: [8] }).semester.breaks, [8]);
+  assert.deepEqual(merged({}).semester.breaks, []);
+});
+
+test("two devices changing different dates of one class keep both changes", () => {
+  const d = timetable({ classChanges: [cancelled("2026-12-15")] });
+  const out = mergeRemote(d, [remote("classChanges/x-k1-2026-12-22", { ...cancelFields, date: "2026-12-22" }, T(6))], { nowIso: NOW });
+  assert.deepEqual(out.classChanges.map((x) => x.date).sort(), ["2026-12-15", "2026-12-22"]);
+});
+
+test("a change is deleted everywhere when its class moves day or is deleted on another device", () => {
+  const d = timetable({ classChanges: [cancelled("2026-12-15")] });
+  const docs = [remote("classes/k1", strip(klass({ day: 2 })), T(6)), remote("classes/k1", { deletedAt: T(6) }, T(6))];
+  for (const doc of docs) {
+    const out = mergeRemote(d, [doc], { nowIso: NOW });
+    assert.deepEqual(out.classChanges, []);
+    assert.equal(out.deleted[KEY], NOW);
+    assert.ok(out.pendingSync.includes(KEY));
+  }
+});
+
+test("a change that arrives before its class is never deleted from the cloud", () => {
+  const out = mergeRemote(data({}), [remote(KEY, cancelFields, T(6))], { nowIso: NOW });
+  assert.equal(KEY in out.deleted, false);
+  assert.deepEqual(out.pendingSync, []);
+});
+
+test("first sign-in, merge both: a class kept twice leaves its changes on the original", () => {
+  const device = timetable({ classes: [klass({ venue: "B", updatedAt: T(3) })], classChanges: [cancelled("2026-12-15")], migratedAt: T(3) });
+  const docs = [remote("courses/c1", strip(course), T(1)), remote("classes/k1", strip(klass({ venue: "A" })), T(2))];
+  const out = firstSignIn(device, docs, "merge", { newId: seq(), nowIso: NOW });
+  assert.equal(out.classes.length, 2);
+  assert.deepEqual(out.classChanges.map((x) => x.classId), ["k1"]);
+  assert.ok(out.pendingSync.includes(KEY));
+});
+
+test("a device that stored the semester as version 4 picks up the breaks after upgrading", () => {
+  const d = data({ semester: { start: "2026-09-07", weeks: 14, updatedAt: T(5) } });
+  const doc = { start: "2026-09-07", weeks: 14, breaks: [9] };
+  const out = mergeRemote(d, [remote("settings/semester", doc, T(5), T(6))], { nowIso: NOW });
+  assert.deepEqual(out.semester, { ...doc, updatedAt: T(5) });
+  assert.deepEqual(out.pendingSync, []);
+  // An edit still waiting to upload is not replaced.
+  const waiting = { ...d, semester: { ...d.semester, breaks: [3] }, pendingSync: ["settings/semester"] };
+  assert.deepEqual(mergeRemote(waiting, [remote("settings/semester", doc, T(5), T(6))], { nowIso: NOW }).semester.breaks, [3]);
 });

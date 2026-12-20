@@ -16,6 +16,8 @@ Weekwise is a lightweight weekly timetable and study planner that runs directly 
 - Label each class as a lecture or tutorial.
 - View a weekly timetable, with an option to include Saturday and Sunday.
 - Schedule classes to the minute on an aligned hourly grid with quarter-hour guides.
+- Change one class for one week only: tap it on the timetable, then **Cancel this week only** or **Change this week only** (another day of that week, time or venue). A cancelled class stays on the timetable, struck through, and **Restore usual class** brings it back. A class moved to a Saturday or Sunday shows there that week even when weekends are hidden. Today, the This week board and "next class" follow along.
+- Mark **break weeks** in the semester panel. They count toward the semester's length (14 weeks with one break is 13 teaching weeks) and show no classes. Weeks outside the semester dates show no classes either.
 - Choose from 18 distinct course colors in a grid palette. A course has one color, shared by all of its classes.
 - Open a **Today** tab that shows your day at a glance: classes (with a NOW marker), to-dos due soon or planned for today, and exams in the next 14 days.
 - Plan the week on the **This week** board on the Today tab: drag a to-do onto a day, or tap it and tap a day, or use the keyboard, to pick the days you will work on it. A to-do can have no deadline and can be planned on several days; days with 4 or more unfinished to-dos are marked busy. Planned days also show in the Study Hub and on course pages.
@@ -26,7 +28,7 @@ Weekwise is a lightweight weekly timetable and study planner that runs directly 
 - Automatically save courses, classes, exams, to-dos, notes, focus time and theme settings in the browser. Data from the earlier single-note version is converted automatically on first load.
 - Sign in with Google to sync courses, classes, exams, to-dos, notes, focus time and semester dates across your devices, live and offline-safe. Guests keep everything on one device. The header shows *Synced*, *Syncing…* or *Offline — changes will sync*. The first sign-in on a device that already has guest data asks once: **Merge both**, **Use account data** or **Use this device's data**. See [privacy](privacy.html) for what is stored.
 - Set a semester start date and length to see semester progress.
-- Export the timetable as a printable PDF or a recurring iCalendar (`.ics`) file. Calendar export can optionally stop on a selected end date.
+- Export the timetable as a printable PDF or a recurring iCalendar (`.ics`) file. The calendar file stops at the end of the semester or on an earlier date you choose, leaves out cancelled classes and break weeks, and includes one-week changes.
 - Use the Study Hub for exam countdowns, a Pomodoro timer with a "Studying:" course picker, and deadline-based tasks.
 - Format notes with bold, italic, underline, and lists. Notes autosave and can be downloaded as `.txt` or `.md`.
 - Add Notion-style code blocks to notes for Python, Java, JavaScript, TypeScript, C, C++, C#, HTML, CSS, SQL, or plain text. Code is coloured as you type, keeps its indentation, and has a copy button. It is never run. Markdown downloads keep each block's language.
@@ -49,7 +51,7 @@ Weekwise is a static app with no build step. A guest's data stays in their brows
 | `js/main.js` | Entry point: creates the store, hash routing (`#today`, `#timetable`, `#courses`, `#courses/<id>`, `#study-hub`, `#notes`, `#profile`), theme picker, old-version notice, start-up account flow |
 | `js/ui.js` | Shared DOM-free helpers: dates, time formatting, colour palette, ids |
 | `js/highlight.js` | Language table and `highlightCode` (pure) |
-| `js/store.js` | Data shape, validation, conversion from versions 1 and 3, data operations, change tracking, `createStore` (guest or account copy) |
+| `js/store.js` | Data shape, validation, conversion from older versions, data operations, one-week class changes, change tracking, `createStore` (guest or account copy) |
 | `js/sync.js` | Sync merge rules (pure): later edit wins, tombstones, course folding, first sign-in choices |
 | `js/syncengine.js` | Uploads changed items after each edit and merges live changes from other devices (cloud passed in) |
 | `js/cloud.js` | The only module that talks to Firestore |
@@ -58,10 +60,11 @@ Weekwise is a static app with no build step. A guest's data stays in their brows
 | `js/board.js` | This week planner |
 | `js/mathtext.js` | When `$…$` is math, Markdown splitting, symbol templates (pure) |
 | `js/mathblocks.js` | Math editing in notes |
-| `js/selectors.js` | Pure read helpers: week bounds, focus totals, next class, coming up, note grouping and search |
+| `js/selectors.js` | Pure read helpers: which classes happen on a date (`classesOn`), semester weeks and breaks, week bounds, focus totals, next class, coming up, note grouping and search |
 | `js/editor.js` | HTML sanitiser, Markdown conversion, rich-text toolbar |
 | `js/codeblocks.js` | Code block editing |
-| `js/timetable.js` | Week grid, class form with course field, PDF and `.ics` export |
+| `js/timetable.js` | Week grid, class form with course field, one-week changes, break week picker, PDF and `.ics` export |
+| `js/ical.js` | The text of the `.ics` calendar file (pure) |
 | `js/study.js` | Exams, to-dos, Pomodoro with the "Studying:" picker and focus recording |
 | `js/courses.js` | Courses tab, course form, course page |
 | `js/notes.js` | Notes list, search, open note, course tag, downloads, delete |
@@ -74,18 +77,19 @@ Weekwise is a static app with no build step. A guest's data stays in their brows
 
 ### Saved data
 
-A guest's data lives in one `localStorage` key, `weekwise-data-v2`; each signed-in account has its own copy in `weekwise-data-v2-user-<uid>` (kept after sign-out, shown only to that account). Both are owned only by `js/store.js`. Every change goes through the store, which validates it, stamps the changed items, saves it, and tells the screens to redraw. Its shape (version 4):
+A guest's data lives in one `localStorage` key, `weekwise-data-v2`; each signed-in account has its own copy in `weekwise-data-v2-user-<uid>` (kept after sign-out, shown only to that account). Both are owned only by `js/store.js`. Every change goes through the store, which validates it, stamps the changed items, saves it, and tells the screens to redraw. Its shape (version 5):
 
 ```json
 {
-  "version": 4,
+  "version": 5,
   "courses": [{ "id": "", "name": "", "color": "", "code": "", "instructor": "", "credits": 4, "focusGoalHours": 5, "createdAt": "", "updatedAt": "" }],
   "classes": [{ "id": "", "courseId": "", "type": "lecture", "format": "physical", "venue": "", "day": 0, "start": "10:00", "end": "11:30", "updatedAt": "" }],
+  "classChanges": [{ "id": "x-<classId>-2026-12-15", "classId": "", "date": "2026-12-15", "kind": "change", "newDate": "2026-12-17", "start": "14:00", "end": "15:00", "venue": "", "updatedAt": "" }],
   "exams": [{ "id": "", "name": "", "date": "2027-01-12", "courseId": null, "updatedAt": "" }],
   "todos": [{ "id": "", "title": "", "deadline": "2026-12-18", "done": false, "courseId": null, "workDays": [], "doneOn": null, "updatedAt": "" }],
   "notes": [{ "id": "", "title": "", "content": "<p></p>", "courseId": null, "createdAt": "", "updatedAt": "" }],
   "focusSessions": [{ "id": "", "courseId": null, "minutes": 25, "endedAt": "", "updatedAt": "" }],
-  "semester": { "start": "2026-09-07", "weeks": 14, "updatedAt": "" },
+  "semester": { "start": "2026-09-07", "weeks": 14, "breaks": [9], "updatedAt": "" },
   "deleted": { "notes/<id>": "<deleted at>" },
   "pendingSync": ["todos/<id>"],
   "openNoteId": null,
@@ -93,11 +97,13 @@ A guest's data lives in one `localStorage` key, `weekwise-data-v2`; each signed-
 }
 ```
 
+`classChanges` holds at most one item per class and usual `date`; a cancelled class has `"kind": "cancel"` and no `newDate`, times or venue. Deleting a class, or changing its day, removes its changes. `breaks` lists semester week numbers; weeks run Monday to Sunday and week 1 holds the start date. Version 5 added both.
+
 `deleted` holds tombstones (kept 90 days) so a delete reaches other devices and an older copy can't bring the item back. `pendingSync` lists changes not yet confirmed by the cloud. In the cloud each item is a document `users/{uid}/items/{type}_{id}` with `editedAt` (when the edit was made) and `updatedAt` (server time); the later edit wins per item. `firestore.rules` limits each account to its own documents.
 
 Settings keep their own small keys and stay per device: `weekwise-theme-v1`, `weekwise-weekends-v1` and `weekwise-pomodoro-chime-v1`. Semester dates moved into the data in version 4 (copied once from `weekwise-semester-v1`, which is left in place). `weekwise-account-v1` records whether this device chose guest or Google, with the Google uid, name, email and picture cached so the app opens offline. `weekwise-guest-claimed-v1` records which account took in this device's guest data; it is offered to no other account. The version 1 keys (`weekwise-courses-v1`, `weekwise-exams-v1`, `weekwise-todos-v1`, `weekwise-notes-v1`) are read once to convert existing data and are never written or deleted afterwards.
 
-If `weekwise-data-v2` cannot be read, its text is first copied to `weekwise-data-v2-corrupt-<time>` and the app starts empty. If it was saved by a newer version (`version` above 4), the app shows it read-only with a notice and saves nothing until the page is reloaded on the newer version.
+If `weekwise-data-v2` cannot be read, its text is first copied to `weekwise-data-v2-corrupt-<time>` and the app starts empty. If it was saved by a newer version (`version` above 5), the app shows it read-only with a notice and saves nothing until the page is reloaded on the newer version.
 
 ## Run locally
 
@@ -133,14 +139,17 @@ Unit tests cover the logic. Check the screens in a current desktop browser, and 
 5. Name a course or note `<img src=x onerror=alert(1)>` and confirm it shows as literal text everywhere.
 6. In Notes, create several notes, search for text inside a code block, change a note's course, and download both file formats. Confirm the Markdown download preserves formatting. Delete a note and confirm it asks first.
 7. In a note, insert a code block, pick a language, and type code with indentation. Check the colouring, that Tab indents, that Enter keeps indentation, that Ctrl+Enter leaves the block, and that the block survives a reload and appears as a fenced block in the Markdown download.
-8. Export a PDF and open the `.ics` file in a text editor. For calendar-export edge cases, use a long course name and venue containing commas and semicolons, include non-English text, and choose an end date near the end of the semester. Check that text is preserved, special characters are escaped, long lines are folded, recurring events stop at the chosen date, and classes after it are excluded.
+8. Export a PDF and open the `.ics` file in a text editor. For calendar-export edge cases, use a long course name and venue containing commas and semicolons, include non-English text, and choose an end date near the end of the semester. Check that text is preserved, special characters are escaped, long lines are folded, recurring events stop at the chosen date or the end of the semester, and classes after it are excluded. Cancelled dates and break weeks appear as `EXDATE`, and a one-week change as its own event with a `RECURRENCE-ID`.
 9. Open Weekwise in two tabs and confirm a change in one appears in the other. To check the old-version notice, open the browser console in one tab and run `localStorage.setItem("weekwise-exams-v1", "[]")` while another tab is open (the storage event only reaches other tabs): the notice appears in the other tab, and Dismiss hides it until the next such change. This overwrites version 1 exams, so only try it with throwaway data.
 10. Clear site data and reload: the welcome page animates (about 2 seconds; a click skips it without choosing a button). Continue as guest, reload, and confirm it doesn't come back. With saved data and no `weekwise-account-v1` key, the app opens straight in as a guest. Sign in with Google (or, without a Firebase config, check the "isn't set up yet" message), open the profile from the header, check the stats, and sign out: the welcome page returns and the data is unchanged. Sign out in one tab and confirm another open tab shows the welcome page.
 11. Signed in on two browsers (or a normal and a private window): add a to-do in one and confirm it appears in the other within a few seconds with the header on *Synced*. Go offline (DevTools → Network → Offline), edit, see *Offline — changes will sync*, go back online and confirm it arrives. With guest data and an account that has data, sign in and confirm the Merge both / Use account data / Use this device's data choice appears once.
 12. Import the `.ics` file into a calendar app to verify its display and recurrence. This final import depends on the calendar application and is not performed automatically by Weekwise.
+13. Tap a class on the timetable and cancel it for that week: it stays, struck through, shows as cancelled on Today, and disappears from the board and "next class". Move another class into its slot and confirm both can still be tapped. Restore both. Change a class's usual day while it has one-week changes and confirm it warns first.
+14. In the semester panel, mark a break week: the timetable shows **Break week** and no classes, the weeks around it are unchanged, and the teaching-week count drops by one. Shorten the semester below that week and the break goes. Go to a week outside the semester and confirm the banner gives its dates.
 
 ## Known limitations
 
+- Extra one-off classes that aren't part of a weekly class (a makeup lecture, say) can't be added on their own.
 - As a guest, data is stored only in the current browser profile, and clearing that profile's site data removes it. Signed in, it is also kept in the cloud.
 - Two edits to the same item on two offline devices are not combined: the later edit wins whole.
 - PDF export uses the browser's print dialog; choose “Save as PDF” there.

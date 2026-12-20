@@ -1,5 +1,5 @@
 // Pure read helpers over store data. No DOM, no storage.
-import { DAYS, minutes, validTime, parseLocalDate, localDateString } from "./ui.js";
+import { DAYS, minutes, validTime, parseLocalDate, localDateString, weekdayIndex, mondayOf } from "./ui.js";
 import { canPlanOn } from "./store.js";
 
 // Monday 00:00 local to the next Monday 00:00 (end exclusive).
@@ -22,30 +22,35 @@ export function focusMinutes(data, { courseId, now = new Date() } = {}) {
   return total;
 }
 
-// The soonest weekly occurrence of this course's classes starting at or after `now`.
+// The course's soonest class starting at or after `now`, up to a year ahead: cancelled classes,
+// breaks and dates outside the semester are skipped, and one-week times count.
 export function nextClass(data, courseId, now) {
-  const todayIndex = (now.getDay() + 6) % 7;
-  let best = null;
-  for (const cls of data.classes ?? []) {
-    if (cls.courseId !== courseId || !Number.isInteger(cls.day) || !validTime(cls.start)) continue;
-    const mins = minutes(cls.start);
-    const daysAhead = (cls.day - todayIndex + 7) % 7;
-    let startsAt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysAhead, Math.floor(mins / 60), mins % 60);
-    if (startsAt < now) startsAt = new Date(startsAt.getFullYear(), startsAt.getMonth(), startsAt.getDate() + 7, startsAt.getHours(), startsAt.getMinutes());
-    if (!best || startsAt < best.startsAt) best = { cls, startsAt };
+  if (!(data.classes ?? []).some((cls) => cls.courseId === courseId)) return null;
+  const today = localDateString(now);
+  for (let i = 0; i < 53 * 7; i++) {
+    const date = addDays(today, i);
+    for (const { cls, status } of classesOn(data, date)) {
+      if (cls.courseId !== courseId || status === "cancelled") continue;
+      const day = parseLocalDate(date), mins = minutes(cls.start);
+      const startsAt = new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(mins / 60), mins % 60);
+      if (startsAt >= now) return { cls, startsAt };
+    }
   }
-  return best;
+  return null;
 }
 
-// "Next class in 45m" / "Next class in 2h" (today) / "Next class Thu 14:00", plus " · venue".
+// "Next class in 45m" / "Next class in 2h" (today) / "Next class Thu 14:00" /
+// "Next class Tue 29 Dec 09:00" (a week or more away), plus " · venue".
 export function nextClassLabel(next, now) {
   if (!next) return "";
   const { cls, startsAt } = next;
   const sameDay = startsAt.toDateString() === now.toDateString();
   const minsAway = Math.ceil((startsAt - now) / 60000);
+  const date = localDateString(startsAt);
+  const far = dayDiff(localDateString(now), date) >= 7;
   const when = sameDay && minsAway < 60 ? `in ${minsAway}m`
     : sameDay ? `in ${Math.floor(minsAway / 60)}h`
-    : `${DAYS[cls.day].slice(0, 3)} ${cls.start}`;
+    : `${far ? shortDate(date) : DAYS[cls.day].slice(0, 3)} ${cls.start}`;
   const venue = typeof cls.venue === "string" ? cls.venue.trim() : "";
   return `Next class ${when}${venue ? ` · ${venue}` : ""}`;
 }
@@ -120,6 +125,13 @@ export function pickOpenNoteId({ requestedId, loadedId, storedOpenId, notes }) {
 const SHORT_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+// "15 Dec" and "Tue 15 Dec".
+export function dayMonth(date) {
+  const d = parseLocalDate(date);
+  return `${d.getDate()} ${SHORT_MONTHS[d.getMonth()]}`;
+}
+export const shortDate = (date) => `${SHORT_DAYS[weekdayIndex(date)]} ${dayMonth(date)}`;
+
 // Whole calendar days from `from` to `to` (both YYYY-MM-DD, valid); DST-safe.
 function dayDiff(from, to) {
   const a = parseLocalDate(from), b = parseLocalDate(to);
@@ -132,32 +144,103 @@ export function addDays(date, n) {
   return localDateString(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n));
 }
 
-// True when the date lies in [start, start + weeks*7 days), or when there is no semester.
+// Semester weeks run Monday to Sunday: week 1 is the week that holds the start date, so a
+// semester ends on a Sunday. Days of week 1 before the start date are still outside.
+export function semesterEnd(semester) {
+  return addDays(mondayOf(semester.start), semester.weeks * 7 - 1);
+}
+
+// True from the start date to the semester's last day, or when there is no semester.
 export function inSemester(date, semester) {
   if (!semester) return true;
   if (!parseLocalDate(semester.start) || !Number.isInteger(semester.weeks)) return true;
-  return date >= semester.start && date < addDays(semester.start, semester.weeks * 7);
+  return date >= semester.start && date <= semesterEnd(semester);
+}
+
+// The date's week number in the semester, or null outside it (or with no semester).
+export function semesterWeek(date, semester) {
+  if (!semester || !inSemester(date, semester)) return null;
+  const number = Math.floor(dayDiff(mondayOf(semester.start), date) / 7) + 1;
+  return { number, isBreak: (semester.breaks ?? []).includes(number) };
+}
+
+// What the week starting on `monday` is; "outside" only when none of its days are in the semester.
+export function weekStatus(monday, semester) {
+  if (!semester) return "teaching";
+  const week = semesterWeek(addDays(monday, 6), semester); // the Sunday is inside whenever any day is
+  return !week ? "outside" : week.isBreak ? "break" : "teaching";
+}
+
+export function teachingWeeks(semester) {
+  return semester.weeks - (semester.breaks ?? []).length;
+}
+
+// How far through the semester `today` is. Breaks count toward the total.
+export function semesterProgress(semester, today) {
+  const elapsed = dayDiff(semester.start, today);
+  if (elapsed < 0) {
+    const weeks = Math.ceil(-elapsed / 7);
+    return { percent: 0, label: `Starts in ${weeks} week${weeks === 1 ? "" : "s"} · 0% done` };
+  }
+  const week = semesterWeek(today, semester);
+  if (!week) return { percent: 100, label: "Semester complete · 100% done" };
+  const percent = Math.round(elapsed / (dayDiff(semester.start, semesterEnd(semester)) + 1) * 100);
+  return { percent, label: `Week ${week.number} of ${semester.weeks}${week.isBreak ? " · Break" : ""} · ${percent}% done` };
+}
+
+// The classes on one date, by start time: the only place that decides this. `cls` already has the
+// one-week day, times and venue; `usual` is the stored class and `usualDate` the date it belongs to.
+// status: "usual", "changed" (also when moved here from another day) or "cancelled".
+export function classesOn(data, date, semester = data.semester ?? null) {
+  const teaching = (d) => inSemester(d, semester) && !semesterWeek(d, semester)?.isBreak;
+  const courses = new Map((data.courses ?? []).map((c) => [c.id, c]));
+  const classes = (data.classes ?? []).filter((cls) => validTime(cls.start) && validTime(cls.end));
+  const changes = (data.classChanges ?? []).filter((x) => (x.date === date || x.newDate === date) && teaching(x.date));
+  const weekday = weekdayIndex(date);
+  const out = [];
+  const add = (cls, usual, usualDate, status) =>
+    out.push({ cls, usual, course: courses.get(usual.courseId) ?? null, usualDate, status });
+
+  if (teaching(date)) {
+    for (const usual of classes) {
+      if (usual.day !== weekday) continue;
+      const change = changes.find((x) => x.classId === usual.id && x.date === date);
+      if (!change) add(usual, usual, date, "usual");
+      else if (change.kind === "cancel") add(usual, usual, date, "cancelled");
+    }
+  }
+  for (const { classId, kind, date: usualDate, newDate, start, end, venue } of changes) {
+    const usual = kind === "change" && newDate === date ? classes.find((cls) => cls.id === classId) : null;
+    if (usual) add({ ...usual, day: weekday, start, end, venue }, usual, usualDate, "changed");
+  }
+  return out.sort((a, b) => minutes(a.cls.start) - minutes(b.cls.start));
+}
+
+// A weekday class moved to the weekend for one week: shown even when weekends are hidden, or it
+// would look lost.
+const movedToWeekend = ({ cls, usual, status }) => status === "changed" && cls.day >= 5 && usual.day < 5;
+
+// How many day columns the week starting on `monday` needs.
+export function shownDays(data, monday, weekends) {
+  if (weekends) return 7;
+  for (const day of [6, 5]) if (classesOn(data, addDays(monday, day)).some(movedToWeekend)) return day + 1;
+  return 5;
 }
 
 // Today's classes by start time, each with its course (or null) and state.
 export function todayClasses(data, now, semester) {
-  if (!inSemester(localDateString(now), semester)) return [];
-  const todayIndex = (now.getDay() + 6) % 7;
   const nowMins = now.getHours() * 60 + now.getMinutes();
-  const courses = new Map((data.courses ?? []).map((c) => [c.id, c]));
-  return (data.classes ?? [])
-    .filter((cls) => cls.day === todayIndex && validTime(cls.start) && validTime(cls.end))
-    .sort((a, b) => minutes(a.start) - minutes(b.start))
-    .map((cls) => ({
-      cls,
-      course: courses.get(cls.courseId) ?? null,
-      state: nowMins >= minutes(cls.end) ? "done" : nowMins >= minutes(cls.start) ? "now" : "later",
-    }));
+  return classesOn(data, localDateString(now), semester).map(({ cls, course, status }) => ({
+    cls,
+    course,
+    state: status === "cancelled" ? "cancelled"
+      : nowMins >= minutes(cls.end) ? "done" : nowMins >= minutes(cls.start) ? "now" : "later",
+  }));
 }
 
 // The class in progress, else the next one today, else "done" (had classes) or "none".
 export function currentOrNextClass(data, now, semester) {
-  const list = todayClasses(data, now, semester);
+  const list = todayClasses(data, now, semester).filter((x) => x.state !== "cancelled");
   if (list.length === 0) return { kind: "none" };
   const nowMins = now.getHours() * 60 + now.getMinutes();
   const current = list.find((x) => x.state === "now");
@@ -265,16 +348,13 @@ export function boardWeek(data, weekStart, { weekends, today, semester }) {
       .sort(byDeadlineThenTitle);
     const due = todos.filter((t) => !t.done && t.deadline === date).sort(byDeadlineThenTitle);
     const dayExams = exams.filter((e) => e.date === date);
-    if (i >= 5 && !weekends && planned.every((t) => t.done) && due.length === 0 && dayExams.length === 0) continue;
-    const classes = !inSemester(date, semester) ? [] : (data.classes ?? [])
-      .filter((cls) => cls.day === i && validTime(cls.start) && validTime(cls.end))
-      .sort((a, b) => minutes(a.start) - minutes(b.start))
-      .map((cls) => ({ cls, course: courses.get(cls.courseId) ?? null }));
+    const classes = classesOn(data, date, semester).filter((x) => x.status !== "cancelled");
+    if (i >= 5 && !weekends && !classes.some(movedToWeekend) && planned.every((t) => t.done) && due.length === 0 && dayExams.length === 0) continue;
     days.push({
       date,
       isToday: date === today,
       isPast: date < today,
-      classes,
+      classes: classes.map(({ cls, course }) => ({ cls, course })),
       todos: planned.map((todo) => ({ todo, done: Boolean(todo.done) })),
       due,
       exams: dayExams,

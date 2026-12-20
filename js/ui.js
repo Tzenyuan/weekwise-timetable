@@ -25,6 +25,15 @@ export function parseLocalDate(value) {
   return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day ? date : null;
 }
 
+// Day of the week of a valid YYYY-MM-DD date, 0 = Monday, and the Monday that starts its week.
+export function weekdayIndex(date) {
+  return (parseLocalDate(date).getDay() + 6) % 7;
+}
+export function mondayOf(date) {
+  const d = parseLocalDate(date);
+  return localDateString(new Date(d.getFullYear(), d.getMonth(), d.getDate() - weekdayIndex(date)));
+}
+
 export function minutes(value) {
   const [hours, mins] = value.split(":").map(Number);
   return hours * 60 + mins;

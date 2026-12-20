@@ -3,11 +3,11 @@
 // timestamps default to newId(...) / new Date(); pass `{ id, now }` as the last
 // argument to override (tests, or createStore's own newId/now via the mutator's
 // second argument).
-import { newId as defaultNewId, localDateString, parseLocalDate, minutes, validTime, validColor, colorForName, escapeHtml } from "./ui.js";
+import { newId as defaultNewId, localDateString, parseLocalDate, minutes, validTime, validColor, colorForName, escapeHtml, weekdayIndex, mondayOf } from "./ui.js";
 
 export const DATA_KEY = "weekwise-data-v2";
-export const DATA_VERSION = 4;
-export const SYNC_TYPES = ["courses", "classes", "exams", "todos", "notes", "focusSessions"];
+export const DATA_VERSION = 5;
+export const SYNC_TYPES = ["courses", "classes", "classChanges", "exams", "todos", "notes", "focusSessions"];
 const TOMBSTONE_DAYS = 90;
 export const V1_KEYS = {
   classes: "weekwise-courses-v1",
@@ -25,6 +25,7 @@ export function emptyData() {
     version: DATA_VERSION,
     courses: [],
     classes: [],
+    classChanges: [],
     exams: [],
     todos: [],
     notes: [],
@@ -170,12 +171,18 @@ export function normalizeData(raw, { now = () => new Date() } = {}) {
       if (key.includes("/") && Number.isFinite(ms) && ms >= oldest) data.deleted[key] = when;
     }
   }
-  for (const type of SYNC_TYPES) {
-    data[type] = data[type].filter((item) => {
-      const gone = data.deleted[`${type}/${item.id}`];
-      return !gone || (item.updatedAt !== "" && Date.parse(item.updatedAt) > Date.parse(gone));
-    });
+  const alive = (type) => (item) => {
+    const gone = data.deleted[`${type}/${item.id}`];
+    return !gone || (item.updatedAt !== "" && Date.parse(item.updatedAt) > Date.parse(gone));
+  };
+  for (const type of SYNC_TYPES) data[type] = data[type].filter(alive(type));
+  // One-week changes last: one only means something for a class that is still here.
+  const classesById = new Map(data.classes.map((k) => [k.id, k]));
+  for (const x of listOf(raw, "classChanges")) {
+    const change = cleanOccurrence(x, classesById.get(x.classId));
+    if (change && x.id === change.id && fresh("x", x.id)) data.classChanges.push({ ...change, updatedAt: str(x.updatedAt) });
   }
+  data.classChanges = data.classChanges.filter(alive("classChanges"));
   if (data.openNoteId && !data.notes.some((n) => n.id === data.openNoteId)) data.openNoteId = null;
   data.semester = cleanSemester(raw.semester);
   if (data.semester) data.semester.updatedAt = str(raw.semester.updatedAt);
@@ -186,13 +193,63 @@ export function normalizeData(raw, { now = () => new Date() } = {}) {
 
 function cleanSemester(value) {
   if (!isObject(value) || !isRealDate(value.start) || !Number.isInteger(value.weeks) || value.weeks < 1 || value.weeks > 52) return null;
-  return { start: value.start, weeks: value.weeks };
+  const breaks = breakWeeks(value.breaks, value.weeks);
+  return { start: value.start, weeks: value.weeks, breaks: breaks.length < value.weeks ? breaks : [] };
 }
 
+// Break weeks are 1-based week numbers inside the semester.
+function breakWeeks(list, weeks) {
+  if (!Array.isArray(list)) return [];
+  return [...new Set(list.filter((n) => Number.isInteger(n) && n >= 1 && n <= weeks))].sort((a, b) => a - b);
+}
+
+// Without `breaks` the current ones are kept, as far as they still fit.
 export function setSemester(data, fields) {
-  const clean = cleanSemester(fields);
+  const clean = cleanSemester({ ...fields, breaks: fields?.breaks ?? data.semester?.breaks });
   if (!clean) return { ok: false, error: "invalid-semester" };
+  if (breakWeeks(fields.breaks, clean.weeks).length === clean.weeks) return { ok: false, error: "all-breaks" };
   data.semester = { ...clean, updatedAt: data.semester?.updatedAt ?? "" };
+  return { ok: true };
+}
+
+// --- One-week changes to a class --------------------------------------------
+// One item per class and date. The id is fixed by both, so two devices changing the same
+// occurrence end up with one item and the later edit wins.
+export const occurrenceId = (classId, date) => `x-${classId}-${date}`;
+
+// The stored form of a change to `cls`'s occurrence on `raw.date`, or null when it makes no sense.
+function cleanOccurrence(raw, cls) {
+  if (!cls || !isRealDate(raw.date) || weekdayIndex(raw.date) !== cls.day) return null;
+  const base = { id: occurrenceId(cls.id, raw.date), classId: cls.id, date: raw.date, kind: raw.kind };
+  if (raw.kind === "cancel") return base;
+  if (raw.kind !== "change" || !isRealDate(raw.newDate) || mondayOf(raw.newDate) !== mondayOf(raw.date)) return null;
+  if (!validClassTime({ day: cls.day, start: raw.start, end: raw.end })) return null;
+  return { ...base, newDate: raw.newDate, start: raw.start, end: raw.end, venue: str(raw.venue) };
+}
+
+function setOccurrence(data, classId, raw) {
+  const cls = data.classes.find((k) => k.id === classId);
+  if (!cls) return { ok: false, error: "not-found" };
+  const change = cleanOccurrence(raw, cls);
+  if (!change) return { ok: false, error: "invalid-change" };
+  restoreOccurrence(data, classId, raw.date);
+  const asUsual = change.kind === "change" && change.newDate === change.date
+    && change.start === cls.start && change.end === cls.end && change.venue === cls.venue;
+  if (!asUsual) data.classChanges.push(change);
+  return { ok: true };
+}
+
+export function cancelOccurrence(data, classId, date) {
+  return setOccurrence(data, classId, { date, kind: "cancel" });
+}
+
+export function changeOccurrence(data, classId, date, { newDate, start, end, venue }) {
+  return setOccurrence(data, classId, { date, kind: "change", newDate, start, end, venue });
+}
+
+export function restoreOccurrence(data, classId, date) {
+  const id = occurrenceId(classId, date);
+  data.classChanges = data.classChanges.filter((x) => x.id !== id);
   return { ok: true };
 }
 
@@ -209,7 +266,7 @@ export function migrateToV4(data, { now = () => new Date(), legacySemester = nul
     stamped ||= Boolean(semester);
   }
   if (stamped && !out.migratedAt) out.migratedAt = stamp;
-  out.version = 4;
+  out.version = DATA_VERSION; // version 5 only added empty lists, which normalizeData fills in
   return out;
 }
 
@@ -462,9 +519,9 @@ export function createStore({
       onNewerVersion();
     }
     const clean = normalizeData(parsed, { now });
-    return needsV4(parsed) ? toV4(clean) : clean;
+    return olderThan(parsed, 4) ? toV4(clean) : clean;
   }
-  const needsV4 = (parsed) => !isObject(parsed) || typeof parsed.version !== "number" || parsed.version < 4;
+  const olderThan = (parsed, version) => !isObject(parsed) || typeof parsed.version !== "number" || parsed.version < version;
   function toV4(data) {
     let legacy = null;
     try { legacy = legacySemester(); } catch { legacy = null; }
@@ -500,7 +557,7 @@ export function createStore({
       return emptyData();
     }
     const loaded = fromSaved(parsed);
-    if (needsV4(parsed)) save(loaded);
+    if (olderThan(parsed, DATA_VERSION)) save(loaded);
     return loaded;
   }
 

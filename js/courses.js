@@ -94,7 +94,8 @@ function renderList() {
     if (course.code) block.append(el("span", "course-block-code", course.code));
     const next = nextClass(data, course.id, now);
     const meta = el("span", "course-block-meta");
-    meta.append(el("span", "", next ? nextClassLabel({ ...next, cls: { ...next.cls, venue: "" } }, now) : "No classes yet"));
+    meta.append(el("span", "", next ? nextClassLabel({ ...next, cls: { ...next.cls, venue: "" } }, now)
+      : data.classes.some(klass => klass.courseId === course.id) ? "No upcoming classes" : "No classes yet"));
     const open = data.todos.filter(todo => todo.courseId === course.id && !todo.done).length;
     meta.append(el("span", "", open ? `${open} open to-do${open === 1 ? "" : "s"}` : "No open to-dos"));
     block.append(meta);

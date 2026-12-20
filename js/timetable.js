@@ -1,6 +1,8 @@
 // Timetable: week grid, class form, semester progress, PDF print and .ics export.
-import { DAYS, PALETTE, localDateString, parseLocalDate, dateOrdinal, minutes, formatTime, validTime, validColor } from "./ui.js";
-import { ensureCourse, setSemester } from "./store.js";
+import { DAYS, PALETTE, localDateString, parseLocalDate, minutes, formatTime, validTime, validColor, mondayOf } from "./ui.js";
+import { ensureCourse, setSemester, cancelOccurrence, changeOccurrence, restoreOccurrence } from "./store.js";
+import { addDays, classesOn, dayMonth, semesterEnd, semesterProgress, shortDate, shownDays, teachingWeeks, weekStatus } from "./selectors.js";
+import { buildCalendar } from "./ical.js";
 
 const weekendStorageKey = "weekwise-weekends-v1";
 
@@ -21,6 +23,13 @@ const courseVenue = document.getElementById("course-venue");
 const courseDay = document.getElementById("course-day");
 const courseStart = document.getElementById("course-start");
 const courseEnd = document.getElementById("course-end");
+const occurrencePanel = document.getElementById("occurrence-panel");
+const occurrenceForm = document.getElementById("occurrence-form");
+const occurrenceDay = document.getElementById("occurrence-day");
+const occurrenceStart = document.getElementById("occurrence-start");
+const occurrenceEnd = document.getElementById("occurrence-end");
+const occurrenceVenue = document.getElementById("occurrence-venue");
+const occurrenceError = document.getElementById("occurrence-error");
 const weekendToggle = document.getElementById("weekend-toggle");
 
 let showToast;
@@ -30,6 +39,7 @@ let store;
 let navigate = () => {};
 let data = null;
 let editingId = null;
+let editingDate = null; // the usual date of the tapped class, for the "This week" section; null when opened without one
 let weekOffset = 0;
 let selectedCourseColor = PALETTE[0];
 
@@ -37,8 +47,7 @@ let selectedCourseColor = PALETTE[0];
 function loadSemesterSettings() {
   const today = new Date();
   const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7));
-  const saved = data?.semester;
-  return saved ? { start: saved.start, weeks: saved.weeks } : { start: localDateString(monday), weeks: 16 };
+  return data?.semester ?? { start: localDateString(monday), weeks: 16, breaks: [] };
 }
 function showSemesterSettings() {
   const settings = loadSemesterSettings();
@@ -48,9 +57,7 @@ function showSemesterSettings() {
 function saveSemesterSettings() {
   const settings = { start: semesterStartInput.value, weeks: Number(semesterWeeksInput.value) };
   if (!parseLocalDate(settings.start) || !Number.isInteger(settings.weeks) || settings.weeks < 1 || settings.weeks > 52) return;
-  store.update(d => { setSemester(d, settings); }); // a failed save toasts through the store subscriber
-  renderSemesterProgress();
-  renderWeek();
+  store.update(d => { setSemester(d, settings); }); // the store's notice redraws; a failed save toasts there too
 }
 // Classes joined with their course's name and colour, in timetable order.
 function classViews() {
@@ -112,28 +119,49 @@ function weekDate(dayIndex) {
   return monday;
 }
 function renderSemesterProgress() {
-  const start = parseLocalDate(semesterStartInput.value);
-  const weeks = Number(semesterWeeksInput.value);
-  if (!start || !Number.isInteger(weeks) || weeks < 1 || weeks > 52) return;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const elapsedDays = dateOrdinal(today) - dateOrdinal(start);
-  const totalDays = weeks * 7;
-  const completed = Math.max(0, Math.min(100, Math.round(elapsedDays / totalDays * 100)));
-  const elapsedWeeks = Math.max(0, Math.floor(elapsedDays / 7) + 1);
-  const label = elapsedDays < 0
-    ? `Starts in ${Math.ceil(-elapsedDays / 7)} week${Math.ceil(-elapsedDays / 7) === 1 ? "" : "s"} · 0% done`
-    : elapsedDays >= totalDays
-      ? "Semester complete · 100% done"
-      : `Week ${elapsedWeeks} of ${weeks} · ${completed}% done`;
-  document.getElementById("semester-progress-fill").style.width = `${completed}%`;
-  document.getElementById("semester-progress").setAttribute("aria-valuenow", String(completed));
+  const { percent, label } = semesterProgress(loadSemesterSettings(), localDateString(new Date()));
+  document.getElementById("semester-progress-fill").style.width = `${percent}%`;
+  document.getElementById("semester-progress").setAttribute("aria-valuenow", String(percent));
   document.getElementById("semester-progress-label").textContent = label;
+}
+// One chip per semester week; pressed means it is a break.
+function renderBreakWeeks() {
+  const semester = loadSemesterSettings();
+  const box = document.getElementById("break-weeks");
+  const focused = box.contains(document.activeElement) ? document.activeElement.dataset.week : null;
+  const first = mondayOf(semester.start);
+  box.replaceChildren(...Array.from({ length: semester.weeks }, (_, i) => {
+    const week = i + 1;
+    const isBreak = semester.breaks.includes(week);
+    const monday = addDays(first, i * 7);
+    const label = `Week ${week}, ${dayMonth(monday)} – ${dayMonth(addDays(monday, 6))}${isBreak ? ", break" : ""}`;
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "break-chip";
+    chip.dataset.week = String(week);
+    chip.textContent = String(week);
+    chip.title = label;
+    chip.setAttribute("aria-label", label);
+    chip.setAttribute("aria-pressed", String(isBreak));
+    chip.addEventListener("click", () => toggleBreak(week));
+    return chip;
+  }));
+  if (focused) box.querySelector(`[data-week="${focused}"]`)?.focus({ preventScroll: true });
+  const teaching = teachingWeeks(semester);
+  document.getElementById("teaching-weeks").textContent = `${teaching} teaching week${teaching === 1 ? "" : "s"}`;
+}
+function toggleBreak(week) {
+  const { start, weeks, breaks } = loadSemesterSettings();
+  const next = breaks.includes(week) ? breaks.filter(n => n !== week) : [...breaks, week];
+  if (next.length >= weeks) { showToast("At least one week needs classes."); return; }
+  store.update(d => { setSemester(d, { start, weeks, breaks: next }); });
 }
 function renderWeek() {
   const courses = classViews();
-  const visibleDayCount = weekendToggle.checked ? DAYS.length : 5;
-  const visibleCourses = courses.filter(course => course.day < visibleDayCount);
+  const monday = localDateString(weekDate(0));
+  const visibleDayCount = shownDays(data, monday, weekendToggle.checked);
+  const days = Array.from({ length: visibleDayCount }, (_, day) => classesOn(data, addDays(monday, day)).filter(entry => entry.course));
+  const status = weekStatus(monday, data.semester);
   const firstDate = weekDate(0);
   const lastDate = weekDate(visibleDayCount - 1);
   const dateFormat = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
@@ -161,8 +189,10 @@ function renderWeek() {
     column.className = "day-column";
     column.dataset.day = String(day);
     if (weekDate(day).toDateString() === new Date().toDateString()) column.classList.add("today");
-    const dayCourses = courses.filter(course => course.day === day);
-    dayCourses.forEach(course => {
+    // Cancelled classes first, so a class moved into that slot lies on top.
+    const entries = [...days[day]].sort((a, b) => (b.status === "cancelled") - (a.status === "cancelled"));
+    entries.forEach(({ cls, usual, usualDate, course: owner, status: state }, index) => {
+      const course = { ...cls, name: owner.name, color: owner.color };
       const start = minutes(course.start);
       const end = minutes(course.end);
       const pixelsPerMinute = 56 / 60;
@@ -171,36 +201,140 @@ function renderWeek() {
       const color = course.color;
       const card = document.createElement("button");
       card.type = "button";
-      card.className = "course-card" + (height < 58 ? " compact" : "");
+      card.className = "course-card" + (height < 58 ? " compact" : "") + (height < 42 ? " tiny" : "")
+        + (state === "usual" ? "" : ` is-${state}`);
       card.style.cssText = `--course-start-offset:${start - 8 * 60};--course-duration:${end - start};--course-bg:color-mix(in srgb, ${color} 27%, var(--paper));--course-color:${color};--course-text:var(--ink)`;
-      card.style.animationDelay = `${dayCourses.indexOf(course) * 35}ms`;
+      card.style.animationDelay = `${index * 35}ms`;
+      const beneath = entries.slice(0, index).filter(({ cls: other }) => start < minutes(other.end) && end > minutes(other.start)).length;
+      card.style.setProperty("--stack", String(beneath));
       card.dataset.courseId = course.id;
       const formatLabel = course.format === "online" ? "Online" : "In person";
       const typeLabel = course.type === "tutorial" ? "Tutorial" : "Lecture";
-      card.setAttribute("aria-label", `${course.name}, ${typeLabel}, ${formatLabel}, ${course.start} to ${course.end}, ${course.venue}. Select to edit.`);
+      const tagLabel = { cancelled: "Cancelled", changed: "This week only" }[state];
+      card.setAttribute("aria-label", `${course.name}, ${typeLabel}, ${formatLabel}, ${course.start} to ${course.end}, ${course.venue}${tagLabel ? `, ${tagLabel}` : ""}. Select to edit.`);
       card.innerHTML = `<div class="course-name"></div><div class="course-meta"></div>`;
       card.querySelector(".course-name").textContent = course.name;
       card.querySelector(".course-meta").textContent = `${typeLabel} · ${formatLabel} · ${formatTime(course.start)} – ${formatTime(course.end)} · ${course.venue}`;
-      card.addEventListener("click", () => editCourse(course.id));
+      if (tagLabel) {
+        const tag = document.createElement("span");
+        tag.className = "course-tag";
+        tag.textContent = tagLabel;
+        card.prepend(tag);
+      }
+      card.addEventListener("click", () => editCourse(usual.id, usualDate));
       column.appendChild(card);
     });
     calendarBody.appendChild(column);
   }
-  if (visibleCourses.length === 0) {
+  renderWeekBanner(status);
+  calendarBody.querySelector(".empty-state")?.remove();
+  if (status === "teaching" && days.every(entries => entries.length === 0)) {
     const empty = document.createElement("div");
     empty.className = "empty-state";
     empty.innerHTML = `<div><span>✳</span>${courses.length && !weekendToggle.checked ? "Your weekday schedule is clear.<br>Weekend classes are hidden." : "Your week is wide open.<br>Add a class to get started."}</div>`;
     calendarBody.appendChild(empty);
-  } else {
-    const empty = calendarBody.querySelector(".empty-state");
-    if (empty) empty.remove();
   }
   document.getElementById("course-count").textContent = String(courses.length);
   const totalMinutes = courses.reduce((total, course) => total + minutes(course.end) - minutes(course.start), 0);
   document.getElementById("hours-count").textContent = `${Math.floor(totalMinutes / 60)}h${totalMinutes % 60 ? ` ${totalMinutes % 60}m` : ""}`;
 }
+// A break week, or a week outside the semester dates, shows no classes: say why.
+function renderWeekBanner(status) {
+  const banner = document.getElementById("week-banner");
+  banner.hidden = status === "teaching";
+  const lines = [];
+  if (status !== "teaching") {
+    const title = document.createElement("strong");
+    title.textContent = status === "break" ? "Break week" : "Outside semester";
+    lines.push(title);
+  }
+  if (status === "outside") {
+    const last = semesterEnd(data.semester);
+    lines.push(`Your semester runs ${dayMonth(data.semester.start)} – ${dayMonth(last)} ${last.slice(0, 4)}. Change the dates under Semester progress.`);
+  }
+  banner.replaceChildren(...lines);
+}
+// The tapped class as it stands in its week, or null when it no longer falls on that date.
+function currentOccurrence() {
+  if (!editingId || !editingDate) return null;
+  for (let i = 0; i < 7; i++) {
+    const date = addDays(mondayOf(editingDate), i);
+    const entry = classesOn(data, date).find(({ usual, usualDate }) => usual.id === editingId && usualDate === editingDate);
+    if (entry) return { ...entry, date };
+  }
+  return null;
+}
+function renderOccurrence() {
+  const entry = currentOccurrence();
+  if (!entry) { editingDate = null; showOccurrenceForm(false); }
+  occurrencePanel.hidden = !entry;
+  document.getElementById("every-week-title").hidden = !entry;
+  if (!entry) return;
+  const { cls, status, date } = entry;
+  document.getElementById("occurrence-title").textContent = `This week (${shortDate(editingDate)})`;
+  document.getElementById("occurrence-status").textContent = status === "cancelled" ? "Cancelled this week."
+    : status === "changed" ? `This week only: ${shortDate(date)}, ${formatTime(cls.start)} – ${formatTime(cls.end)} · ${cls.venue}`
+    : "As usual this week.";
+  document.getElementById("occurrence-cancel").hidden = status === "cancelled";
+  document.getElementById("occurrence-restore").hidden = status === "usual";
+  document.getElementById("occurrence-venue-label").textContent = cls.format === "online" ? "Platform or meeting link" : "Venue";
+}
+function showOccurrenceForm(open) {
+  occurrenceForm.hidden = !open;
+  document.getElementById("occurrence-change").setAttribute("aria-expanded", String(open));
+  occurrenceError.style.display = "none";
+  const entry = open ? currentOccurrence() : null;
+  if (!entry) return;
+  const monday = mondayOf(editingDate);
+  occurrenceDay.replaceChildren(...Array.from({ length: weekendToggle.checked || entry.cls.day >= 5 ? 7 : 5 }, (_, i) => {
+    const option = document.createElement("option");
+    option.value = addDays(monday, i);
+    option.textContent = shortDate(option.value);
+    return option;
+  }));
+  occurrenceDay.value = entry.date;
+  occurrenceStart.value = entry.cls.start;
+  occurrenceEnd.value = entry.cls.end;
+  occurrenceVenue.value = entry.cls.venue;
+  occurrenceDay.focus();
+}
+// Saves a one-week change, then keeps the keyboard in the section.
+function updateOccurrence(mutator, message) {
+  if (!currentOccurrence()) return;
+  const id = editingId, date = editingDate;
+  let result = null;
+  const saved = store.update(draft => { result = mutator(draft, id, date); });
+  if (!result?.ok) { if (result) showToast("That change could not be saved."); return; }
+  showOccurrenceForm(false);
+  document.getElementById("occurrence-title").focus();
+  if (saved) showToast(message);
+}
+function timeError(start, end) {
+  if (!validTime(start) || !validTime(end) || minutes(end) <= minutes(start)) return "The end time must be later than the start time.";
+  if (minutes(start) < 8 * 60 || minutes(end) > 20 * 60) return "Choose times between 8:00 AM and 8:00 PM.";
+  return "";
+}
+function saveOccurrence(event) {
+  event.preventDefault();
+  const entry = currentOccurrence();
+  if (!entry) return;
+  const newDate = occurrenceDay.value, start = occurrenceStart.value, end = occurrenceEnd.value, venue = occurrenceVenue.value.trim();
+  let problem = venue ? timeError(start, end)
+    : entry.cls.format === "online" ? "Add an online platform or meeting link to continue." : "Add a venue to continue.";
+  if (!problem && classesOn(data, newDate).some(({ cls, usual, status }) => usual.id !== editingId && status !== "cancelled" &&
+    minutes(start) < minutes(cls.end) && minutes(end) > minutes(cls.start))) problem = "This class overlaps another class on that day.";
+  if (problem) {
+    occurrenceError.textContent = problem;
+    occurrenceError.style.display = "block";
+    return;
+  }
+  updateOccurrence((draft, id, date) => changeOccurrence(draft, id, date, { newDate, start, end, venue }), "Class changed for this week");
+}
 function resetForm() {
+  document.getElementById("form-close").hidden = true;
   editingId = null;
+  editingDate = null;
+  renderOccurrence();
   form.reset();
   courseStart.value = "09:00";
   courseEnd.value = "10:00";
@@ -211,7 +345,8 @@ function resetForm() {
   document.getElementById("delete-course-button").hidden = true;
   error.style.display = "none";
 }
-function editCourse(id) {
+// `date`: the usual date of the tapped class; without one the "This week" section stays hidden.
+function editCourse(id, date = null) {
   const course = classViews().find(item => item.id === id);
   if (!course) return;
   if (course.day >= 5 && !weekendToggle.checked) {
@@ -221,6 +356,9 @@ function editCourse(id) {
     renderWeek();
   }
   editingId = id;
+  editingDate = date;
+  showOccurrenceForm(false);
+  renderOccurrence();
   courseName.value = course.name;
   courseType.value = course.type || "lecture";
   courseVenue.value = course.venue;
@@ -233,7 +371,14 @@ function editCourse(id) {
   document.getElementById("form-title").textContent = "Edit class";
   document.getElementById("submit-button").innerHTML = 'Save changes <span class="button-icon">↗</span>';
   document.getElementById("delete-course-button").hidden = false;
+  document.getElementById("form-close").hidden = false;
   error.style.display = "none";
+  if (date) {
+    document.getElementById("occurrence-title").focus({ preventScroll: true });
+    const below = window.matchMedia("(max-width: 1150px)").matches;
+    (below ? document.querySelector(".form-panel") : occurrencePanel).scrollIntoView({ behavior: "smooth", block: below ? "start" : "nearest" });
+    return;
+  }
   courseName.focus();
   if (window.matchMedia("(max-width: 760px)").matches) document.querySelector(".form-panel").scrollIntoView({ behavior: "smooth", block: "center" });
 }
@@ -266,83 +411,25 @@ function updateVenueField() {
   venueLabel.textContent = online ? "Platform or meeting link" : "Venue";
   courseVenue.placeholder = online ? "e.g. Zoom · course.example.edu" : "e.g. Arts Building · 204";
 }
-function icalEscape(value) {
-  return value.replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n").replace(/,/g, "\\,").replace(/;/g, "\\;");
-}
-function foldIcalLine(line) {
-  const chunks = [];
-  let current = "";
-  let byteLength = 0;
-  for (const character of line) {
-    const size = new TextEncoder().encode(character).length;
-    if (byteLength + size > 75) {
-      chunks.push(current);
-      current = " ";
-      byteLength = 1;
-    }
-    current += character;
-    byteLength += size;
-  }
-  chunks.push(current);
-  return chunks.join("\r\n");
-}
-function icalDateTime(date, time) {
-  return `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, "0")}${String(date.getDate()).padStart(2, "0")}T${time.replace(":", "")}00`;
-}
-function nextCourseDate(day, start) {
-  const now = new Date();
-  const date = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  let daysAhead = (day - ((now.getDay() + 6) % 7) + 7) % 7;
-  if (daysAhead === 0 && minutes(start) <= now.getHours() * 60 + now.getMinutes()) daysAhead = 7;
-  date.setDate(date.getDate() + daysAhead);
-  return date;
-}
 function exportCalendar() {
-  const dayCodes = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
-  const exportEndDate = calendarEndInput.value ? parseLocalDate(calendarEndInput.value) : null;
-  if (calendarEndInput.value && !exportEndDate) {
+  if (calendarEndInput.value && !parseLocalDate(calendarEndInput.value)) {
     showToast("Choose a valid calendar export end date.");
     return;
   }
-  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
-  const lines = [
-    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Weekwise//Timetable//EN",
-    "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:Weekwise timetable",
-    "X-WR-CALDESC:Weekly class timetable exported from Weekwise"
-  ];
-  let omittedCourses = 0;
-  classViews().forEach(course => {
-    const startDate = nextCourseDate(course.day, course.start);
-    if (exportEndDate && dateOrdinal(startDate) > dateOrdinal(exportEndDate)) {
-      omittedCourses++;
-      return;
-    }
-    const untilRule = exportEndDate
-      ? `;UNTIL=${localDateString(exportEndDate).replace(/-/g, "")}T235959`
-      : "";
-    lines.push(
-      "BEGIN:VEVENT",
-      `UID:${course.id}@weekwise.app`,
-      `DTSTAMP:${stamp}`,
-      `DTSTART:${icalDateTime(startDate, course.start)}`,
-      `DTEND:${icalDateTime(startDate, course.end)}`,
-      `RRULE:FREQ=WEEKLY;BYDAY=${dayCodes[course.day]}${untilRule}`,
-      `SUMMARY:${icalEscape(course.name)}`,
-      `LOCATION:${icalEscape(course.venue)}`,
-      `DESCRIPTION:${icalEscape(`${course.type === "tutorial" ? "Tutorial" : "Lecture"} · ${course.format === "online" ? "Online class" : "In-person class"} at ${course.venue}`)}`,
-      "END:VEVENT"
-    );
-  });
-  lines.push("END:VCALENDAR");
-  const blob = new Blob([lines.map(foldIcalLine).join("\r\n") + "\r\n"], { type: "text/calendar;charset=utf-8" });
+  const { text, exported, omitted } = buildCalendar(data, { now: new Date(), endDate: calendarEndInput.value || null });
+  if (!exported) {
+    showToast("No upcoming classes to export.");
+    return;
+  }
+  const blob = new Blob([text], { type: "text/calendar;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
   link.download = "weekwise-timetable.ics";
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  showToast(omittedCourses
-    ? `Calendar exported; ${omittedCourses} class${omittedCourses === 1 ? "" : "es"} start after the end date.`
+  showToast(omitted
+    ? `Calendar exported; ${omitted} ${omitted === 1 ? "class has" : "classes have"} no dates left to export.`
     : "Recurring calendar file exported");
 }
 
@@ -371,13 +458,9 @@ export function init(context) {
       error.style.display = "block";
       return;
     }
-    if (!validTime(start) || !validTime(end) || minutes(end) <= minutes(start)) {
-      error.textContent = "The end time must be later than the start time.";
-      error.style.display = "block";
-      return;
-    }
-    if (minutes(start) < 8 * 60 || minutes(end) > 20 * 60) {
-      error.textContent = "Choose times between 8:00 AM and 8:00 PM.";
+    const badTime = timeError(start, end);
+    if (badTime) {
+      error.textContent = badTime;
       error.style.display = "block";
       return;
     }
@@ -394,6 +477,10 @@ export function init(context) {
       return;
     }
     const wasEditing = Boolean(editingId);
+    // One-week changes belong to the old day's dates, so the store drops them when the day changes.
+    const changes = data.classChanges.filter(change => change.classId === editingId).length;
+    if (changes && data.classes.find(klass => klass.id === editingId)?.day !== day &&
+      !window.confirm(`This also removes ${changes} one-week change${changes === 1 ? "" : "s"}. Save anyway?`)) return;
     let nameRejected = false;
     const saved = store.update((draft, { newId, now }) => {
       const courseId = ensureCourse(draft, name, color, { id: newId("c"), now: now() });
@@ -422,6 +509,14 @@ export function init(context) {
     renderWeek();
   });
   courseFormat.addEventListener("change", updateVenueField);
+  document.getElementById("occurrence-cancel").addEventListener("click", () => updateOccurrence(cancelOccurrence, "Class cancelled for this week"));
+  document.getElementById("occurrence-restore").addEventListener("click", () => updateOccurrence(restoreOccurrence, "Usual class restored"));
+  document.getElementById("occurrence-change").addEventListener("click", () => showOccurrenceForm(occurrenceForm.hidden));
+  occurrenceForm.addEventListener("submit", saveOccurrence);
+  document.getElementById("form-close").addEventListener("click", () => {
+    resetForm();
+    document.getElementById("form-title").focus({ preventScroll: true });
+  });
   [semesterStartInput, semesterWeeksInput].forEach(input => input.addEventListener("change", saveSemesterSettings));
   document.getElementById("previous-week").addEventListener("click", () => { weekOffset--; renderWeek(); });
   document.getElementById("next-week").addEventListener("click", () => { weekOffset++; renderWeek(); });
@@ -459,7 +554,9 @@ export function init(context) {
     data = next;
     renderCourseOptions();
     if (editingId && !data.classes.some(klass => klass.id === editingId)) resetForm();
+    renderOccurrence();
     showSemesterSettings();
+    renderBreakWeeks();
     renderSemesterProgress();
     renderWeek();
   });
@@ -468,6 +565,7 @@ export function init(context) {
   renderColorPicker();
   renderCourseOptions();
   renderWeek();
+  renderBreakWeeks();
   renderSemesterProgress();
   setInterval(renderSemesterProgress, 3600000);
 }

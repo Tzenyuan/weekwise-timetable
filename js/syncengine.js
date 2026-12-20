@@ -2,7 +2,7 @@
 // after each edit, merges live changes from other devices, and reports a status for the header.
 // The cloud (js/cloud.js, or a fake in tests) and timers are passed in, so this has no Firebase or DOM.
 import { mergeRemote, docFor } from "./sync.js";
-import { changeTime } from "./store.js";
+import { changeTime, SYNC_TYPES } from "./store.js";
 
 export function startSync({
   store,
@@ -47,7 +47,10 @@ export function startSync({
     const data = store.get();
     if (data.pendingSync.length === 0) { report(); return; }
     const entries = data.pendingSync.map((key) => ({ key, updatedAt: changeTime(data, key) }));
-    const docs = data.pendingSync.map((key) => docFor(data, key)).filter(Boolean);
+    // Courses, then classes, then one-week changes: a large upload is split, and the other device
+    // should never see a change before the class it belongs to.
+    const order = (key) => SYNC_TYPES.indexOf(key.split("/")[0]);
+    const docs = [...data.pendingSync].sort((a, b) => order(a) - order(b)).map((key) => docFor(data, key)).filter(Boolean);
     inFlight = (async () => {
       try {
         const result = docs.length > 0 ? await cloud.writeDocs(uid, docs) : null;
