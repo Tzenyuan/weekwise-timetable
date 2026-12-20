@@ -1,6 +1,7 @@
 // Timetable: week grid, class form, semester progress, PDF print and .ics export.
 import { DAYS, PALETTE, localDateString, parseLocalDate, dateOrdinal, minutes, formatTime, validTime, validColor } from "./ui.js";
 import { ensureCourse, setSemester } from "./store.js";
+import { buildCalendar } from "./ical.js";
 
 const weekendStorageKey = "weekwise-weekends-v1";
 
@@ -266,83 +267,25 @@ function updateVenueField() {
   venueLabel.textContent = online ? "Platform or meeting link" : "Venue";
   courseVenue.placeholder = online ? "e.g. Zoom · course.example.edu" : "e.g. Arts Building · 204";
 }
-function icalEscape(value) {
-  return value.replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n").replace(/,/g, "\\,").replace(/;/g, "\\;");
-}
-function foldIcalLine(line) {
-  const chunks = [];
-  let current = "";
-  let byteLength = 0;
-  for (const character of line) {
-    const size = new TextEncoder().encode(character).length;
-    if (byteLength + size > 75) {
-      chunks.push(current);
-      current = " ";
-      byteLength = 1;
-    }
-    current += character;
-    byteLength += size;
-  }
-  chunks.push(current);
-  return chunks.join("\r\n");
-}
-function icalDateTime(date, time) {
-  return `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, "0")}${String(date.getDate()).padStart(2, "0")}T${time.replace(":", "")}00`;
-}
-function nextCourseDate(day, start) {
-  const now = new Date();
-  const date = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  let daysAhead = (day - ((now.getDay() + 6) % 7) + 7) % 7;
-  if (daysAhead === 0 && minutes(start) <= now.getHours() * 60 + now.getMinutes()) daysAhead = 7;
-  date.setDate(date.getDate() + daysAhead);
-  return date;
-}
 function exportCalendar() {
-  const dayCodes = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
-  const exportEndDate = calendarEndInput.value ? parseLocalDate(calendarEndInput.value) : null;
-  if (calendarEndInput.value && !exportEndDate) {
+  if (calendarEndInput.value && !parseLocalDate(calendarEndInput.value)) {
     showToast("Choose a valid calendar export end date.");
     return;
   }
-  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
-  const lines = [
-    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Weekwise//Timetable//EN",
-    "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:Weekwise timetable",
-    "X-WR-CALDESC:Weekly class timetable exported from Weekwise"
-  ];
-  let omittedCourses = 0;
-  classViews().forEach(course => {
-    const startDate = nextCourseDate(course.day, course.start);
-    if (exportEndDate && dateOrdinal(startDate) > dateOrdinal(exportEndDate)) {
-      omittedCourses++;
-      return;
-    }
-    const untilRule = exportEndDate
-      ? `;UNTIL=${localDateString(exportEndDate).replace(/-/g, "")}T235959`
-      : "";
-    lines.push(
-      "BEGIN:VEVENT",
-      `UID:${course.id}@weekwise.app`,
-      `DTSTAMP:${stamp}`,
-      `DTSTART:${icalDateTime(startDate, course.start)}`,
-      `DTEND:${icalDateTime(startDate, course.end)}`,
-      `RRULE:FREQ=WEEKLY;BYDAY=${dayCodes[course.day]}${untilRule}`,
-      `SUMMARY:${icalEscape(course.name)}`,
-      `LOCATION:${icalEscape(course.venue)}`,
-      `DESCRIPTION:${icalEscape(`${course.type === "tutorial" ? "Tutorial" : "Lecture"} · ${course.format === "online" ? "Online class" : "In-person class"} at ${course.venue}`)}`,
-      "END:VEVENT"
-    );
-  });
-  lines.push("END:VCALENDAR");
-  const blob = new Blob([lines.map(foldIcalLine).join("\r\n") + "\r\n"], { type: "text/calendar;charset=utf-8" });
+  const { text, exported, omitted } = buildCalendar(data, { now: new Date(), endDate: calendarEndInput.value || null });
+  if (!exported) {
+    showToast("No upcoming classes to export.");
+    return;
+  }
+  const blob = new Blob([text], { type: "text/calendar;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
   link.download = "weekwise-timetable.ics";
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  showToast(omittedCourses
-    ? `Calendar exported; ${omittedCourses} class${omittedCourses === 1 ? "" : "es"} start after the end date.`
+  showToast(omitted
+    ? `Calendar exported; ${omitted} ${omitted === 1 ? "class has" : "classes have"} no dates left to export.`
     : "Recurring calendar file exported");
 }
 
