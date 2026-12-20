@@ -289,6 +289,13 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .semester-field:not(.weeks) { flex: 1; }
 .semester-field input { width: 100%; height: 38px; padding: 0 9px; font-size: 13px; }
 .semester-field.weeks input { width: 76px; }
+.break-weeks { margin-bottom: 16px; }
+.break-weeks-head { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 8px; font-size: 12px; font-weight: 700; }
+.break-weeks-count { color: var(--muted); }
+.break-weeks-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 5px; max-height: 200px; overflow-y: auto; padding: 3px; margin: -3px; }
+.break-chip { height: 36px; padding: 0; border: 1px solid var(--line); background: var(--paper); color: var(--ink); font-size: 12px; font-weight: 700; }
+.break-chip:hover { background: color-mix(in srgb, var(--pop) 35%, var(--paper)); }
+.break-chip[aria-pressed="true"] { border-width: var(--bw-sm); background: var(--pop); color: var(--pop-ink); font-weight: 900; box-shadow: inset 0 -4px 0 var(--pop-ink); }
 .semester-progress-row { display: flex; align-items: center; gap: 12px; }
 .semester-progress { flex: 1; height: 20px; overflow: hidden; border: var(--bw-sm) solid var(--line); background: var(--paper); }
 .semester-progress-fill {

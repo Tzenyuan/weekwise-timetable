@@ -1,7 +1,7 @@
 // Timetable: week grid, class form, semester progress, PDF print and .ics export.
-import { DAYS, PALETTE, localDateString, parseLocalDate, dateOrdinal, minutes, formatTime, validTime, validColor, mondayOf } from "./ui.js";
+import { DAYS, PALETTE, localDateString, parseLocalDate, minutes, formatTime, validTime, validColor, mondayOf } from "./ui.js";
 import { ensureCourse, setSemester, cancelOccurrence, changeOccurrence, restoreOccurrence } from "./store.js";
-import { addDays, classesOn, dayMonth, semesterEnd, shortDate, weekStatus } from "./selectors.js";
+import { addDays, classesOn, dayMonth, semesterEnd, semesterProgress, shortDate, teachingWeeks, weekStatus } from "./selectors.js";
 import { buildCalendar } from "./ical.js";
 
 const weekendStorageKey = "weekwise-weekends-v1";
@@ -47,8 +47,7 @@ let selectedCourseColor = PALETTE[0];
 function loadSemesterSettings() {
   const today = new Date();
   const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7));
-  const saved = data?.semester;
-  return saved ? { start: saved.start, weeks: saved.weeks } : { start: localDateString(monday), weeks: 16 };
+  return data?.semester ?? { start: localDateString(monday), weeks: 16, breaks: [] };
 }
 function showSemesterSettings() {
   const settings = loadSemesterSettings();
@@ -58,9 +57,7 @@ function showSemesterSettings() {
 function saveSemesterSettings() {
   const settings = { start: semesterStartInput.value, weeks: Number(semesterWeeksInput.value) };
   if (!parseLocalDate(settings.start) || !Number.isInteger(settings.weeks) || settings.weeks < 1 || settings.weeks > 52) return;
-  store.update(d => { setSemester(d, settings); }); // a failed save toasts through the store subscriber
-  renderSemesterProgress();
-  renderWeek();
+  store.update(d => { setSemester(d, settings); }); // the store's notice redraws; a failed save toasts there too
 }
 // Classes joined with their course's name and colour, in timetable order.
 function classViews() {
@@ -122,23 +119,42 @@ function weekDate(dayIndex) {
   return monday;
 }
 function renderSemesterProgress() {
-  const start = parseLocalDate(semesterStartInput.value);
-  const weeks = Number(semesterWeeksInput.value);
-  if (!start || !Number.isInteger(weeks) || weeks < 1 || weeks > 52) return;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const elapsedDays = dateOrdinal(today) - dateOrdinal(start);
-  const totalDays = weeks * 7;
-  const completed = Math.max(0, Math.min(100, Math.round(elapsedDays / totalDays * 100)));
-  const elapsedWeeks = Math.max(0, Math.floor(elapsedDays / 7) + 1);
-  const label = elapsedDays < 0
-    ? `Starts in ${Math.ceil(-elapsedDays / 7)} week${Math.ceil(-elapsedDays / 7) === 1 ? "" : "s"} · 0% done`
-    : elapsedDays >= totalDays
-      ? "Semester complete · 100% done"
-      : `Week ${elapsedWeeks} of ${weeks} · ${completed}% done`;
-  document.getElementById("semester-progress-fill").style.width = `${completed}%`;
-  document.getElementById("semester-progress").setAttribute("aria-valuenow", String(completed));
+  const { percent, label } = semesterProgress(loadSemesterSettings(), localDateString(new Date()));
+  document.getElementById("semester-progress-fill").style.width = `${percent}%`;
+  document.getElementById("semester-progress").setAttribute("aria-valuenow", String(percent));
   document.getElementById("semester-progress-label").textContent = label;
+}
+// One chip per semester week; pressed means it is a break.
+function renderBreakWeeks() {
+  const semester = loadSemesterSettings();
+  const box = document.getElementById("break-weeks");
+  const focused = box.contains(document.activeElement) ? document.activeElement.dataset.week : null;
+  const first = mondayOf(semester.start);
+  box.replaceChildren(...Array.from({ length: semester.weeks }, (_, i) => {
+    const week = i + 1;
+    const isBreak = semester.breaks.includes(week);
+    const monday = addDays(first, i * 7);
+    const label = `Week ${week}, ${dayMonth(monday)} – ${dayMonth(addDays(monday, 6))}${isBreak ? ", break" : ""}`;
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "break-chip";
+    chip.dataset.week = String(week);
+    chip.textContent = String(week);
+    chip.title = label;
+    chip.setAttribute("aria-label", label);
+    chip.setAttribute("aria-pressed", String(isBreak));
+    chip.addEventListener("click", () => toggleBreak(week));
+    return chip;
+  }));
+  if (focused) box.querySelector(`[data-week="${focused}"]`)?.focus({ preventScroll: true });
+  const teaching = teachingWeeks(semester);
+  document.getElementById("teaching-weeks").textContent = `${teaching} teaching week${teaching === 1 ? "" : "s"}`;
+}
+function toggleBreak(week) {
+  const { start, weeks, breaks } = loadSemesterSettings();
+  const next = breaks.includes(week) ? breaks.filter(n => n !== week) : [...breaks, week];
+  if (next.length >= weeks) { showToast("At least one week needs classes."); return; }
+  store.update(d => { setSemester(d, { start, weeks, breaks: next }); });
 }
 function renderWeek() {
   const courses = classViews();
@@ -534,6 +550,7 @@ export function init(context) {
     if (editingId && !data.classes.some(klass => klass.id === editingId)) resetForm();
     renderOccurrence();
     showSemesterSettings();
+    renderBreakWeeks();
     renderSemesterProgress();
     renderWeek();
   });
@@ -542,6 +559,7 @@ export function init(context) {
   renderColorPicker();
   renderCourseOptions();
   renderWeek();
+  renderBreakWeeks();
   renderSemesterProgress();
   setInterval(renderSemesterProgress, 3600000);
 }
