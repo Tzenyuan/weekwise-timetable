@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PALETTE, DAYS, newId, localDateString, parseLocalDate, minutes, formatTime, validTime, validColor, colorForName, escapeHtml, editedLabel } from "../js/ui.js";
+import { PALETTE, DAYS, newId, localDateString, parseLocalDate, minutes, formatTime, validTime, validColor, colorForName, escapeHtml, editedLabel, weekdayIndex, mondayOf } from "../js/ui.js";
 
 test("minutes converts HH:MM to minutes", () => {
   assert.equal(minutes("09:30"), 570);
@@ -56,4 +56,11 @@ test("editedLabel: today, yesterday, weekday within a week, else month and day",
   assert.equal(editedLabel(new Date(2026, 11, 2, 9, 0).toISOString(), now), new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(new Date(2026, 11, 2)));
   assert.equal(editedLabel("", now), "");
   assert.equal(editedLabel("garbage", now), "");
+});
+
+test("weekdayIndex and mondayOf use Monday-first weeks", () => {
+  assert.equal(weekdayIndex("2026-12-14"), 0);
+  assert.equal(weekdayIndex("2026-12-20"), 6);
+  assert.equal(mondayOf("2026-12-20"), "2026-12-14");
+  assert.equal(mondayOf("2027-01-01"), "2026-12-28");
 });
