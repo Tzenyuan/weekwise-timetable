@@ -5,7 +5,10 @@ import {
   ensureCourse, deleteCourse, addFocusSession, createStore, migrateV1, migrateToV4, setSemester,
   canPlanOn, addWorkDay, removeWorkDay, moveWorkDay, unplanPast, setTodoDone,
   DATA_VERSION, cancelOccurrence, changeOccurrence, restoreOccurrence,
+  addAssessment, updateAssessment, removeAssessment, setCourseGrade, setCourseTarget, setGradeScale, setGpaPlan,
+  addPastSemester, renamePastSemester, movePastSemester, deletePastSemester, addPastCourse, updatePastCourse, deletePastCourse,
 } from "../js/store.js";
+import { EXAMPLE_SCALE } from "../js/gradecalc.js";
 
 function fakeStorage(initial = {}) {
   const map = new Map(Object.entries(initial));
@@ -98,7 +101,7 @@ test("deleteCourse removes classes and unassigns the rest", () => {
   data.notes.push({ id: "n1", title: "N", content: "", courseId: id });
   data.focusSessions.push({ id: "f1", courseId: id, minutes: 25, endedAt: "x" });
   data.lastFocusCourseId = id;
-  assert.deepEqual(deleteCourse(data, id), { removedClasses: 2 });
+  assert.deepEqual(deleteCourse(data, id), { removedClasses: 2, removedMarks: 0 });
   assert.equal(data.courses.length, 1);
   assert.deepEqual(data.classes.map((c) => c.id), ["k3"]);
   assert.equal(data.exams[0].courseId, null);
@@ -106,7 +109,7 @@ test("deleteCourse removes classes and unassigns the rest", () => {
   assert.equal(data.notes[0].courseId, null);
   assert.equal(data.focusSessions[0].courseId, null);
   assert.equal(data.lastFocusCourseId, null);
-  assert.deepEqual(deleteCourse(data, "missing"), { removedClasses: 0 });
+  assert.deepEqual(deleteCourse(data, "missing"), { removedClasses: 0, removedMarks: 0 });
 });
 
 test("addFocusSession appends a session", () => {
@@ -897,14 +900,164 @@ test("setSemester keeps breaks unless given, and refuses to make every week a br
   assert.deepEqual(d.semester, { start: "2026-09-14", weeks: 8, breaks: [], updatedAt: "" });
 });
 
-test("version 4 data loads as version 5, is saved, and no edit time changes", () => {
+test("version 4 data loads as the current version, is saved, and no edit time changes", () => {
   const v4 = { version: 4, todos: [{ id: "t1", title: "HW", updatedAt: T(3) }], semester: { start: "2026-09-07", weeks: 14, updatedAt: T(4) } };
   const storage = fakeStorage({ [DATA_KEY]: JSON.stringify(v4) });
   createStore({ storage, now: at(T(17)) });
   const saved = JSON.parse(storage.getItem(DATA_KEY));
-  assert.equal(saved.version, 5);
+  assert.equal(saved.version, DATA_VERSION);
   assert.deepEqual(saved.classChanges, []);
   assert.deepEqual(saved.semester, { start: "2026-09-07", weeks: 14, breaks: [], updatedAt: T(4) });
   assert.equal(saved.todos[0].updatedAt, T(3));
   assert.deepEqual(saved.pendingSync, []);
+});
+
+// ---- Version 6: grades ----
+const graded = (extra = {}) => normalizeData({
+  version: 6, gradeScale: EXAMPLE_SCALE,
+  courses: [{ id: "c1", name: "Maths", credits: 4 }, { id: "c2", name: "Physics", credits: 3 }],
+  exams: [{ id: "e1", name: "Midterm", date: "2026-12-20", courseId: "c1" }],
+  assessments: [{ id: "a1", courseId: "c1", name: "Midterm", weight: 40, score: 80, outOf: 100, examId: "e1" }],
+  ...extra,
+});
+const no = (error) => ({ ok: false, error });
+
+test("version 5 data loads as version 6, is saved, and no edit time changes", () => {
+  const v5 = { version: 5, courses: [{ id: "c1", name: "Maths", credits: 4, updatedAt: T(3) }], semester: { start: "2026-09-07", weeks: 14, breaks: [9], updatedAt: T(4) } };
+  const storage = fakeStorage({ [DATA_KEY]: JSON.stringify(v5) });
+  createStore({ storage, now: at(T(17)) });
+  const saved = JSON.parse(storage.getItem(DATA_KEY));
+  assert.equal(saved.version, 6);
+  for (const type of ["assessments", "courseGrades", "pastSemesters", "pastCourses"]) assert.deepEqual(saved[type], []);
+  assert.deepEqual([saved.gradeScale, saved.gpaPlan, saved.pendingSync], [null, null, []]);
+  assert.deepEqual([saved.courses[0].updatedAt, saved.courses[0].credits, saved.semester], [T(3), 4, v5.semester]);
+});
+
+test("addAssessment checks every field and refuses to pass 100%", () => {
+  const d = graded();
+  const add = (fields) => addAssessment(d, "c1", { name: "Quiz", weight: 10, score: null, ...fields }, { id: "a2" });
+  assert.deepEqual(addAssessment(d, "nope", { name: "Quiz", weight: 1 }), no("not-found"));
+  assert.deepEqual(add({ name: " " }), no("name-required"));
+  assert.deepEqual(add({ name: "x".repeat(61) }), no("name-too-long"));
+  for (const weight of [0, -1, 101, "", "abc"]) assert.deepEqual(add({ weight }), no("invalid-weight"));
+  for (const score of [-1, "abc"]) assert.deepEqual(add({ score }), no("invalid-score"));
+  for (const outOf of [0, -5, "abc"]) assert.deepEqual(add({ outOf }), no("invalid-out-of"));
+  assert.deepEqual(add({ weight: 60.1 }), no("weights-over-100"));
+  const { assessment } = add({ weight: "60", score: "22", outOf: "20" }); // bonus is fine
+  assert.deepEqual([assessment.weight, assessment.score, assessment.outOf, assessment.examId], [60, 22, 20, null]);
+});
+
+test("a course already over 100% can be edited down, but not up", () => {
+  const over = (id) => ({ id, courseId: "c1", name: id, weight: 60, score: null, outOf: 100, examId: null });
+  const d = graded({ assessments: [over("a1"), over("a2")] });
+  assert.equal(d.assessments.length, 2); // kept, not dropped
+  assert.deepEqual(updateAssessment(d, "a1", { ...over("a1"), weight: 61 }), no("weights-over-100"));
+  assert.equal(updateAssessment(d, "a1", { ...over("a1"), score: 70 }).ok, true);
+  assert.equal(updateAssessment(d, "a1", { ...over("a1"), weight: 50 }).ok, true);
+});
+
+test("grade and target share one item, removed when both are empty", () => {
+  const d = graded();
+  assert.equal(setCourseGrade(d, "c1", { kind: "letter", letter: "A" }).ok, true);
+  assert.equal(setCourseTarget(d, "c1", "A+").ok, true);
+  assert.deepEqual(d.courseGrades.map((g) => [g.id, g.final, g.target]), [["g-c1", { kind: "letter", letter: "A" }, "A+"]]);
+  assert.deepEqual(setCourseGrade(d, "c1", { kind: "letter", letter: "Z" }), no("invalid-grade"));
+  assert.deepEqual(setCourseTarget(d, "c1", "Z"), no("invalid-grade"));
+  setCourseGrade(d, "c1", null);
+  setCourseTarget(d, "c1", null);
+  assert.deepEqual(d.courseGrades, []);
+});
+
+test("normalizeData drops orphans and bad items, keeps off-scale letters and clears a missing exam", () => {
+  const d = graded({
+    assessments: [
+      { id: "a1", courseId: "c1", name: "Kept", weight: 40, score: null, examId: "gone" },
+      { id: "a2", courseId: "gone", name: "Orphan", weight: 40 }, { id: "a3", courseId: "c1", name: "Bad", weight: -1 },
+    ],
+    courseGrades: [{ id: "g-c1", courseId: "c1", final: { kind: "letter", letter: "Z" }, target: null }, { id: "other", courseId: "c2", final: { kind: "pass" }, target: null }],
+    pastSemesters: [{ id: "s1", name: "One", position: 1 }],
+    pastCourses: [{ id: "p1", semesterId: "gone", name: "X", credits: 3, kind: "pass" }, { id: "p2", semesterId: "s1", name: "Y", credits: 3, kind: "letter", letter: "HD", points: 7 }],
+  });
+  assert.deepEqual(d.assessments.map((a) => [a.id, a.outOf, a.examId]), [["a1", 100, null]]);
+  assert.deepEqual(d.courseGrades.map((g) => [g.id, g.final.letter]), [["g-c1", "Z"]]);
+  assert.deepEqual(d.pastCourses.map((p) => [p.id, p.letter, p.points, p.excluded]), [["p2", "HD", 7, false]]);
+  assert.equal(graded({ gradeScale: { maxGpa: 4, rows: [] } }).gradeScale, null);
+});
+
+test("deleting a course deletes its marks and queues the deletions; deleting an exam keeps the mark", () => {
+  const make = () => createStore({ storage: fakeStorage({ [DATA_KEY]: JSON.stringify(graded({ courseGrades: [{ id: "g-c1", courseId: "c1", final: { kind: "pass", letter: null }, target: null }] })) }), now: at(T(17)), trackPending: true });
+  const one = make();
+  one.update((d) => { assert.deepEqual(deleteCourse(d, "c1"), { removedClasses: 0, removedMarks: 1 }); });
+  for (const key of ["assessments/a1", "courseGrades/g-c1"]) assert.ok(one.get().pendingSync.includes(key), key);
+  assert.deepEqual([one.get().assessments, one.get().courseGrades], [[], []]);
+  const two = make();
+  two.update((d) => { d.exams = []; });
+  assert.deepEqual(two.get().assessments.map((a) => [a.score, a.examId]), [[80, null]]);
+  assert.ok(two.get().pendingSync.includes("assessments/a1"));
+});
+
+test("setGradeScale sorts and cleans rows; past records don't change", () => {
+  const d = graded({ pastSemesters: [{ id: "s1", name: "One", position: 1 }], pastCourses: [{ id: "p1", semesterId: "s1", name: "X", credits: 3, kind: "letter", letter: "A", points: 4 }] });
+  const before = structuredClone(d.pastCourses);
+  assert.equal(setGradeScale(d, { maxGpa: "5", rows: [{ letter: "F", min: "0", points: "0" }, { letter: " A ", min: "70", points: "5" }] }).ok, true);
+  assert.deepEqual([d.gradeScale.maxGpa, d.gradeScale.rows], [5, [{ letter: "A", min: 70, points: 5 }, { letter: "F", min: 0, points: 0 }]]);
+  assert.deepEqual(d.pastCourses, before);
+  const bad = setGradeScale(d, { maxGpa: 4, rows: [] });
+  assert.deepEqual([bad.error, bad.errors[0].error], ["invalid-scale", "row-count"]);
+  // Row numbers in errors are the caller's, not the sorted ones; an empty box is not zero.
+  assert.deepEqual(setGradeScale(d, { maxGpa: 4, rows: [{ letter: "F", min: 0, points: 0 }, { letter: "A", min: 80, points: "" }] }).errors, [{ row: 1, error: "points-range" }]);
+});
+
+test("setGpaPlan checks only what is being changed, and clearing keeps the object", () => {
+  const d = graded();
+  assert.deepEqual(setGpaPlan(d, { startGpa: 3.4, startCredits: null }), no("start-incomplete"));
+  assert.deepEqual(setGpaPlan(d, { startGpa: 4.1, startCredits: 10 }), no("invalid-start-gpa"));
+  for (const startCredits of [0, 1001]) assert.deepEqual(setGpaPlan(d, { startGpa: 3, startCredits }), no("invalid-start-credits"));
+  assert.equal(setGpaPlan(d, { startGpa: 3.42, startCredits: 45 }).ok, true);
+  setGradeScale(d, { maxGpa: 3, rows: [{ letter: "A", min: 50, points: 3 }, { letter: "F", min: 0, points: 0 }] });
+  assert.equal(setGpaPlan(d, { targetCgpa: 2.5 }).ok, true); // the old 3.42 stays and doesn't block this
+  for (const targetCgpa of [0, 3.1]) assert.deepEqual(setGpaPlan(d, { targetCgpa }), no("invalid-target"));
+  setGpaPlan(d, { startGpa: null, startCredits: null });
+  setGpaPlan(d, { targetCgpa: null });
+  assert.deepEqual(normalizeData(d).gpaPlan, { startGpa: null, startCredits: null, targetCgpa: null, updatedAt: "" });
+  assert.deepEqual(setGpaPlan(graded({ gradeScale: null }), { targetCgpa: 3 }), no("no-scale"));
+});
+
+test("past semesters: add, reorder, delete with courses; courses keep their own points", () => {
+  const d = graded();
+  const ids = ["One", "Two", "Three"].map((name, i) => addPastSemester(d, name, { id: `s${i + 1}` }).semester.id);
+  assert.deepEqual(d.pastSemesters.map((s) => s.position), [1, 2, 3]);
+  assert.equal(movePastSemester(d, "s3", -1).ok, true);
+  assert.deepEqual([...d.pastSemesters].sort((a, b) => a.position - b.position).map((s) => s.id), ["s1", "s3", "s2"]);
+  assert.deepEqual(movePastSemester(d, "s1", -1), no("at-end"));
+  const fields = { name: "Calc", credits: 4, kind: "letter", letter: "HD", points: 7 };
+  assert.equal(addPastCourse(d, ids[0], fields, { id: "p1" }).ok, true); // above today's maximum is allowed
+  assert.equal(addPastCourse(d, ids[0], fields, { id: "p2" }).ok, true); // so is the same name (a retake)
+  assert.deepEqual(addPastCourse(d, ids[0], { ...fields, credits: "" }), no("invalid-credits"));
+  assert.deepEqual(addPastCourse(d, ids[0], { ...fields, letter: "" }), no("invalid-grade"));
+  assert.deepEqual(addPastCourse(d, ids[0], { ...fields, points: -1 }), no("invalid-points"));
+  updatePastCourse(d, "p1", { ...fields, kind: "withdrawn" });
+  assert.deepEqual([d.pastCourses[0].letter, d.pastCourses[0].points], [null, null]);
+  deletePastSemester(d, "s1");
+  assert.deepEqual(d.pastCourses, []);
+});
+
+test("changing a setting stamps and queues it", () => {
+  const store = createStore({ storage: fakeStorage(), now: at(T(17)), trackPending: true });
+  store.update((d) => { setGradeScale(d, EXAMPLE_SCALE); setGpaPlan(d, { targetCgpa: 3.5 }); });
+  assert.deepEqual(store.get().pendingSync, ["settings/gpaPlan", "settings/gradeScale"]);
+  assert.equal(store.get().gradeScale.updatedAt, T(17));
+});
+
+test("small edits: remove a mark, rename a semester, delete a past course, and bad ids", () => {
+  const d = graded();
+  assert.equal(removeAssessment(d, "a1").ok, true);
+  assert.deepEqual([d.assessments, removeAssessment(d, "a1")], [[], no("not-found")]);
+  addPastSemester(d, "One", { id: "s1" });
+  assert.equal(renamePastSemester(d, "s1", " First ").ok, true);
+  assert.equal(d.pastSemesters[0].name, "First");
+  assert.deepEqual([renamePastSemester(d, "s1", " "), renamePastSemester(d, "s9", "X")], [no("name-required"), no("not-found")]);
+  addPastCourse(d, "s1", { name: "X", credits: 3, kind: "pass" }, { id: "p1" });
+  assert.equal(deletePastCourse(d, "p1").ok, true);
+  assert.deepEqual([d.pastCourses, deletePastCourse(d, "p1")], [[], no("not-found")]);
 });
