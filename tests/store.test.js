@@ -7,6 +7,7 @@ import {
   DATA_VERSION, cancelOccurrence, changeOccurrence, restoreOccurrence,
   addAssessment, updateAssessment, removeAssessment, setCourseGrade, setCourseTarget, setGradeScale, setGpaPlan,
   addPastSemester, renamePastSemester, movePastSemester, deletePastSemester, addPastCourse, updatePastCourse, deletePastCourse,
+  finishSemester, undoFinishSemester,
 } from "../js/store.js";
 import { EXAMPLE_SCALE } from "../js/gradecalc.js";
 
@@ -1060,4 +1061,85 @@ test("small edits: remove a mark, rename a semester, delete a past course, and b
   addPastCourse(d, "s1", { name: "X", credits: 3, kind: "pass" }, { id: "p1" });
   assert.equal(deletePastCourse(d, "p1").ok, true);
   assert.deepEqual([d.pastCourses, deletePastCourse(d, "p1")], [[], no("not-found")]);
+});
+
+const finishing = () => graded({
+  classes: [{ id: "k1", courseId: "c1", day: 1, start: "09:00", end: "10:00" }],
+  classChanges: [{ id: "x-k1-2026-12-15", classId: "k1", date: "2026-12-15", kind: "cancel" }],
+  todos: [{ id: "t1", title: "HW", courseId: "c1" }], lastFocusCourseId: "c1",
+  courses: [{ id: "c1", name: "Maths", code: "M1", credits: 4 }, { id: "c2", name: "Physics", credits: 3 }, { id: "c3", name: "Club" }],
+  assessments: ["c1", "c2", "c3"].map((courseId, i) => ({ id: `a${i + 1}`, courseId, name: "Test", weight: 100, score: 81, outOf: 100, examId: courseId === "c1" ? "e1" : null })),
+  courseGrades: [{ id: "g-c2", courseId: "c2", final: null, target: "A" }],
+});
+const review = {
+  name: "Year 1 Sem 1",
+  courses: [
+    { courseId: "c1", record: true, credits: 4, kind: "letter", letter: "A", remove: true },
+    { courseId: "c2", record: true, credits: 3, kind: "pass", letter: null, remove: false },
+    { courseId: "c3", record: false, credits: null, kind: null, letter: null, remove: false },
+  ],
+};
+const finish = (d, r = review) => finishSemester(d, r, { newId: seq(), now: at(T(17)) });
+
+test("finishSemester copies results, removes ticked courses and clears kept ones", () => {
+  const d = finishing();
+  assert.equal(finish(d).ok, true);
+  const after = normalizeData(d);
+  assert.deepEqual(after.pastSemesters.map((s) => [s.name, s.position]), [["Year 1 Sem 1", 1]]);
+  assert.deepEqual(after.pastCourses.map((p) => [p.name, p.code, p.credits, p.kind, p.letter, p.points]), [["Maths", "M1", 4, "letter", "A", 4], ["Physics", "", 3, "pass", null, null]]);
+  assert.deepEqual(after.courses.map((c) => c.id), ["c2", "c3"]);
+  assert.deepEqual(after.assessments.map((a) => a.id), ["a3"]); // "Don't record" keeps its marks
+  assert.deepEqual([after.courseGrades, after.classes, after.classChanges], [[], [], []]);
+  assert.deepEqual([after.todos[0].courseId, after.exams[0].courseId], [null, null]);
+});
+
+test("finishSemester refuses bad input and changes nothing", () => {
+  const change = (i, fields) => ({ ...review, courses: review.courses.map((c, j) => (i === j ? { ...c, ...fields } : c)) });
+  const cases = [
+    [{ ...review, name: " " }, "name-required"], [change(0, { credits: "" }), "invalid-credits"],
+    [change(0, { letter: "Z" }), "invalid-grade"], [change(1, { kind: null }), "invalid-grade"], [change(0, { courseId: "gone" }), "not-found"],
+    [{ ...review, courses: review.courses.map((c) => ({ ...c, record: false })) }, "nothing-recorded"],
+  ];
+  for (const [input, error] of cases) {
+    const d = finishing();
+    assert.equal(finish(d, input).error, error);
+    assert.deepEqual(d, finishing());
+  }
+});
+
+test("undo through the store restores everything and clears the tombstones", () => {
+  const now = clock(T(17));
+  const store = createStore({ storage: fakeStorage({ [DATA_KEY]: JSON.stringify(finishing()) }), now, newId: seq(), trackPending: true });
+  const before = store.get();
+  let undo;
+  store.update((d, opts) => { undo = finishSemester(d, review, opts).undo; });
+  now.tick();
+  store.update((d) => { assert.deepEqual(undoFinishSemester(d, undo), { ok: true }); });
+  const after = store.get();
+  const plain = (d) => ["courses", "classes", "classChanges", "exams", "todos", "assessments", "courseGrades", "pastSemesters", "pastCourses"]
+    .map((type) => d[type].map((item) => JSON.stringify({ ...item, updatedAt: "" })).sort());
+  assert.deepEqual(plain(after), plain(before));
+  assert.equal(after.lastFocusCourseId, "c1");
+  assert.deepEqual(Object.keys(after.deleted).filter((k) => !k.startsWith("past")), []);
+});
+
+test("undo keeps edits made since: a new mark, a relinked to-do, a deleted exam", () => {
+  const d = finishing();
+  const { undo } = finish(d);
+  addAssessment(d, "c2", { name: "New", weight: 10, score: 50 }, { id: "a9" });
+  d.todos[0].courseId = "c2";
+  d.exams = [];
+  undoFinishSemester(d, undo);
+  const after = normalizeData(d);
+  assert.deepEqual(after.assessments.map((a) => a.id).sort(), ["a1", "a2", "a3", "a9"]);
+  assert.deepEqual([after.todos[0].courseId, after.exams, after.assessments.find((a) => a.id === "a1").examId], ["c2", [], null]);
+});
+
+test("undo refuses when a removed course's name is in use again", () => {
+  const d = finishing();
+  const { undo } = finish(d);
+  addCourse(d, { name: "maths" }, { id: "c9" });
+  const now = structuredClone(d);
+  assert.deepEqual(undoFinishSemester(d, undo), no("name-taken"));
+  assert.deepEqual(d, now);
 });

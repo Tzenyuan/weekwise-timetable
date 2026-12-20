@@ -603,6 +603,71 @@ export function updatePastCourse(data, id, raw) {
 
 export const deletePastCourse = (data, id) => removeFrom(data, "pastCourses", id);
 
+// Finish semester: copy the reviewed results into a past semester, then remove the ticked courses and
+// clear the marks of the recorded ones that stay. `courses`: [{ courseId, record, credits, kind, letter,
+// remove }]. Everything is checked before anything changes. `undo` is for undoFinishSemester.
+export function finishSemester(data, { name, courses }, { newId = defaultNewId, now = () => new Date() } = {}) {
+  if (!data.gradeScale) return fail("no-scale");
+  const semesterId = newId("s");
+  const records = [];
+  for (const review of courses) {
+    const problem = (error) => ({ ok: false, error, courseId: review.courseId });
+    const course = data.courses.find((c) => c.id === review.courseId);
+    if (!course) return problem("not-found");
+    if (!review.record) continue;
+    const row = review.kind === "letter" ? scaleRow(data, review.letter) : null;
+    if (review.kind === "letter" && !row) return problem("invalid-grade");
+    const { fields, error } = pastCourseFields({ ...course, credits: review.credits, kind: review.kind, letter: review.letter, points: row?.points });
+    if (error) return problem(error);
+    records.push({ semesterId, ...fields, createdAt: now().toISOString() });
+  }
+  const checked = validateName(name, SHORT_NAME_MAX);
+  if (checked.error) return fail(checked.error);
+  if (records.length === 0) return fail("nothing-recorded");
+
+  const removed = new Set(courses.filter((c) => c.remove).map((c) => c.courseId));
+  const cleared = new Set(courses.filter((c) => c.remove || c.record).map((c) => c.courseId));
+  const classIds = new Set(data.classes.filter((k) => removed.has(k.courseId)).map((k) => k.id));
+  const copies = (type, wanted) => structuredClone(data[type].filter(wanted));
+  const undo = {
+    semesterId,
+    lastFocusCourseId: data.lastFocusCourseId,
+    items: {
+      courses: copies("courses", (c) => removed.has(c.id)),
+      classes: copies("classes", (k) => classIds.has(k.id)),
+      classChanges: copies("classChanges", (x) => classIds.has(x.classId)),
+      assessments: copies("assessments", (a) => cleared.has(a.courseId)),
+      courseGrades: copies("courseGrades", (g) => cleared.has(g.courseId)),
+    },
+    links: ["exams", "todos", "notes", "focusSessions"].flatMap((type) =>
+      data[type].filter((item) => removed.has(item.courseId)).map((item) => ({ type, id: item.id, courseId: item.courseId }))),
+  };
+
+  addPastSemester(data, checked.name, { id: semesterId });
+  for (const record of records) data.pastCourses.push({ id: newId("p"), ...record });
+  for (const id of removed) deleteCourse(data, id);
+  data.assessments = data.assessments.filter((a) => !cleared.has(a.courseId));
+  data.courseGrades = data.courseGrades.filter((g) => !cleared.has(g.courseId));
+  return ok({ undo });
+}
+
+// Puts back only what finishing took away; anything changed since then stays as it is now.
+export function undoFinishSemester(data, undo) {
+  const here = (type, id) => data[type].some((item) => item.id === id);
+  const missing = undo.items.courses.filter((c) => !here("courses", c.id));
+  if (missing.some((c) => nameTaken(data, c.name))) return fail("name-taken");
+  for (const [type, items] of Object.entries(undo.items)) {
+    for (const item of items) if (!here(type, item.id)) data[type].push(structuredClone(item));
+  }
+  for (const { type, id, courseId } of undo.links) {
+    const item = data[type].find((i) => i.id === id);
+    if (item && item.courseId === null) item.courseId = courseId;
+  }
+  data.lastFocusCourseId ??= undo.lastFocusCourseId;
+  deletePastSemester(data, undo.semesterId);
+  return ok();
+}
+
 // --- To-do work days ------------------------------------------------------
 // Dates are local YYYY-MM-DD strings, which sort and compare correctly as text.
 
