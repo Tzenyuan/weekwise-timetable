@@ -9,7 +9,8 @@ export const GUEST_CLAIM_KEY = "weekwise-guest-claimed-v1";
 
 export const accountDataKey = (uid) => `${DATA_KEY}-user-${uid}`;
 
-const DATA_LISTS = ["courses", "classes", "exams", "todos", "notes", "focusSessions"];
+const DATA_LISTS = ["courses", "classes", "exams", "todos", "notes", "focusSessions",
+  "assessments", "courseGrades", "pastSemesters", "pastCourses"];
 const text = value => (typeof value === "string" ? value : "");
 
 // Saved preference text -> account, or null when missing, broken or unknown.
@@ -39,7 +40,7 @@ export function startScreen({ account, hasData }) {
 }
 
 export function hasAnyData(data) {
-  return DATA_LISTS.some(key => Array.isArray(data?.[key]) && data[key].length > 0);
+  return Boolean(data?.gradeScale) || DATA_LISTS.some(key => Array.isArray(data?.[key]) && data[key].length > 0);
 }
 
 // Header/profile picture: only an https photo is used; otherwise the first letter of the name or email.

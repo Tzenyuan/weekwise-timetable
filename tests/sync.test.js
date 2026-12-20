@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { emptyData, normalizeData } from "../js/store.js";
+import { EXAMPLE_SCALE } from "../js/gradecalc.js";
 import {
   docId, keyOf, docFor, effectiveTime, mergeRemote, foldCourses, firstSignInCase, firstSignIn, cloudToData,
 } from "../js/sync.js";
@@ -328,4 +329,65 @@ test("a device that stored the semester as version 4 picks up the breaks after u
   // An edit still waiting to upload is not replaced.
   const waiting = { ...d, semester: { ...d.semester, breaks: [3] }, pendingSync: ["settings/semester"] };
   assert.deepEqual(mergeRemote(waiting, [remote("settings/semester", doc, T(5), T(6))], { nowIso: NOW }).semester.breaks, [3]);
+});
+
+// ---- Version 6: grades ----
+const scale = (updatedAt, extra = {}) => ({ ...EXAMPLE_SCALE, ...extra, updatedAt });
+const plan = (updatedAt, extra = {}) => ({ startGpa: 3.42, startCredits: 45, targetCgpa: null, ...extra, updatedAt });
+const courseItem = (id, name = id, extra = {}) => ({ id, name, color: "#112233", credits: 3, createdAt: T(1), updatedAt: T(1), ...extra });
+const work = (id, courseId, updatedAt = T(2)) => ({ id, courseId, name: id, weight: 60, score: 80, outOf: 100, examId: null, createdAt: T(2), updatedAt });
+const final = (courseId, letter, updatedAt) => ({ id: `g-${courseId}`, courseId, final: { kind: "letter", letter }, target: null, updatedAt });
+
+test("the scale and plan travel as settings; a cleared plan still syncs", () => {
+  const d = data({ gradeScale: scale(T(5)), gpaPlan: plan(T(6), { startGpa: null, startCredits: null }) });
+  assert.deepEqual(docFor(d, "settings/gradeScale"), { id: "settings_gradeScale", doc: { ...EXAMPLE_SCALE, editedAt: T(5) } });
+  assert.deepEqual(docFor(d, "settings/gpaPlan").doc, { startGpa: null, startCredits: null, targetCgpa: null, editedAt: T(6) });
+  const there = data({ gpaPlan: plan(T(5)) });
+  const merged = mergeRemote(there, [remote("settings/gpaPlan", docFor(d, "settings/gpaPlan").doc, T(6)), remote("settings/gradeScale", EXAMPLE_SCALE, T(5))], { nowIso: NOW });
+  assert.equal(merged.gpaPlan.startGpa, null);
+  assert.deepEqual(merged.gradeScale, scale(T(5)));
+  assert.equal(mergeRemote(d, [remote("settings/gradeScale", { ...EXAMPLE_SCALE, maxGpa: 5 }, T(4))], { nowIso: NOW }).gradeScale.maxGpa, 4);
+});
+
+test("two devices adding different marks to one course keep both, even past 100%", () => {
+  const d = data({ courses: [courseItem("c1")], assessments: [work("a1", "c1")] });
+  const merged = normalizeData(mergeRemote(d, [remote("assessments/a2", work("a2", "c1"), T(3))], { nowIso: NOW }));
+  assert.deepEqual(merged.assessments.map((a) => a.id), ["a1", "a2"]);
+});
+
+test("folding same-name courses moves marks and keeps the later grade", () => {
+  const twins = [courseItem("c1", "Maths"), courseItem("c2", "maths", { createdAt: T(2) })];
+  const fold = (courseGrades) => foldCourses({ ...data({}), courses: twins, assessments: [work("a1", "c2")], courseGrades }, NOW);
+  const moved = fold([final("c2", "B", T(4))]);
+  assert.equal(moved.data.assessments[0].courseId, "c1");
+  assert.deepEqual(moved.data.courseGrades.map((g) => [g.id, g.courseId, g.final.letter]), [["g-c1", "c1", "B"]]);
+  assert.equal(moved.data.deleted["courseGrades/g-c2"], NOW);
+  for (const key of ["assessments/a1", "courseGrades/g-c1", "courseGrades/g-c2"]) assert.ok(moved.changedKeys.includes(key), key);
+  assert.equal(fold([final("c1", "A", T(5)), final("c2", "B", T(4))]).data.courseGrades[0].final.letter, "A");
+  assert.equal(fold([final("c1", "A", T(3)), final("c2", "B", T(4))]).data.courseGrades[0].final.letter, "B");
+});
+
+test("marks and past courses of something deleted elsewhere get tombstones; early arrivals don't", () => {
+  const d = data({ courses: [courseItem("c1")], assessments: [work("a1", "c1")], courseGrades: [final("c1", "A", T(2))],
+    pastSemesters: [{ id: "s1", name: "One", position: 1, updatedAt: T(1) }], pastCourses: [{ id: "p1", semesterId: "s1", name: "X", credits: 3, kind: "pass", updatedAt: T(1) }] });
+  const gone = (key) => remote(key, { deletedAt: T(5) }, T(5));
+  const merged = mergeRemote(d, [gone("courses/c1"), gone("pastSemesters/s1")], { nowIso: NOW });
+  for (const key of ["assessments/a1", "courseGrades/g-c1", "pastCourses/p1"]) {
+    assert.equal(merged.deleted[key], NOW, key);
+    assert.ok(merged.pendingSync.includes(key), key);
+  }
+  const early = mergeRemote(data({}), [remote("assessments/a1", work("a1", "c1"), T(3))], { nowIso: NOW });
+  assert.deepEqual([early.deleted, early.pendingSync], [{}, []]);
+});
+
+test("first sign-in: merge keeps both histories and the later scale; use-device keeps the account's scale if it has none", () => {
+  const sem = (id) => ({ id, name: id, position: 1, updatedAt: T(1) });
+  const docs = [remote("pastSemesters/s2", sem("s2"), T(1)), remote("settings/gradeScale", { ...EXAMPLE_SCALE, maxGpa: 5 }, T(4))];
+  const run = (device, choice) => firstSignIn(device, docs, choice, { newId: seq(), nowIso: NOW });
+  const merged = run(data({ pastSemesters: [sem("s1")], gradeScale: scale(T(6)) }), "merge");
+  assert.deepEqual(merged.pastSemesters.map((s) => s.id).sort(), ["s1", "s2"]);
+  assert.equal(merged.gradeScale.maxGpa, 4);
+  assert.deepEqual(merged.pendingSync, ["pastSemesters/s1", "settings/gradeScale"]);
+  assert.equal(run(data({ pastSemesters: [sem("s1")] }), "use-device").gradeScale.maxGpa, 5);
+  assert.equal(run(data({}), "use-account").gradeScale.maxGpa, 5);
 });
