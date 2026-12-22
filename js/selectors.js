@@ -428,3 +428,50 @@ export function profileStats(data, now) {
     nextExam
   };
 }
+
+// --- Calendar ---------------------------------------------------------------
+// Months are "YYYY-MM".
+export const monthOf = (date) => date.slice(0, 7);
+
+export function addMonths(month, n) {
+  const first = parseLocalDate(`${month}-01`);
+  return monthOf(localDateString(new Date(first.getFullYear(), first.getMonth() + n, 1)));
+}
+
+// The whole Monday-first weeks that hold a month, as lists of seven dates.
+export function monthWeeks(month) {
+  const next = `${addMonths(month, 1)}-01`;
+  const weeks = [];
+  for (let monday = mondayOf(`${month}-01`); monday < next; monday = addDays(monday, 7)) {
+    weeks.push(Array.from({ length: 7 }, (_, i) => addDays(monday, i)));
+  }
+  return weeks;
+}
+
+// The student's events on a date. Weekly ones keep their weekday, whatever the semester does.
+export function eventsOn(data, date) {
+  return (data.events ?? []).filter((e) => e.date === date
+    || (e.repeatUntil && date > e.date && date <= e.repeatUntil && dayDiff(e.date, date) % 7 === 0));
+}
+
+// Everything on one date in the order it is shown: exams, to-dos due, all-day events, classes and
+// events by time, then to-dos planned for the day. A to-do due that day isn't listed again as planned.
+export function dayItems(data, date) {
+  const courses = new Map((data.courses ?? []).map((c) => [c.id, c]));
+  const item = (kind, source, title, extra = {}) => ({
+    kind, id: source.id, title, course: courses.get(source.courseId) ?? null,
+    start: null, end: null, place: "", done: false, cancelled: false, usualDate: null, ...extra,
+  });
+  const todos = data.todos ?? [];
+  const events = eventsOn(data, date).map((e) => item("event", e, e.title, { start: e.start, end: e.end, place: e.place }));
+  const classes = classesOn(data, date).map(({ cls, course, usualDate, status }) => item("class", cls, course?.name ?? "Class", {
+    start: cls.start, end: cls.end, place: cls.venue || (cls.format === "online" ? "Online" : ""), usualDate, cancelled: status === "cancelled",
+  }));
+  return [
+    ...(data.exams ?? []).filter((e) => e.date === date).map((e) => item("exam", e, e.name)),
+    ...todos.filter((t) => t.deadline === date).map((t) => item("due", t, t.title, { done: t.done })),
+    ...events.filter((e) => !e.start),
+    ...[...events.filter((e) => e.start), ...classes].sort((a, b) => minutes(a.start) - minutes(b.start)),
+    ...todos.filter((t) => !t.done && t.deadline !== date && t.workDays.includes(date)).map((t) => item("work", t, t.title)),
+  ];
+}

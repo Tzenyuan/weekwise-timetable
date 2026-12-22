@@ -7,7 +7,7 @@ import { SYNC_TYPES, SETTINGS, emptyData, normalizeData, changeTime, courseGrade
 import { parseLocalDate, weekdayIndex } from "./ui.js";
 
 const SEMESTER_KEY = "settings/semester";
-const ID_PREFIX = { courses: "c", classes: "k", classChanges: "x", exams: "e", todos: "t", notes: "n", focusSessions: "f",
+const ID_PREFIX = { courses: "c", classes: "k", classChanges: "x", exams: "e", events: "v", todos: "t", notes: "n", focusSessions: "f",
   assessments: "a", courseGrades: "g", pastSemesters: "s", pastCourses: "p" };
 const DOC_ONLY = ["editedAt", "updatedAtMs", "updatedAt", "deletedAt", "migrated"];
 const KEEP_BOTH_SUFFIX = " (from this device)";
@@ -151,7 +151,7 @@ export function foldCourses(data, nowIso) {
     out.deleted[`courses/${id}`] = nowIso;
     changedKeys.push(`courses/${id}`);
   }
-  for (const type of ["classes", "exams", "todos", "notes", "focusSessions", "assessments"]) {
+  for (const type of ["classes", "exams", "events", "todos", "notes", "focusSessions", "assessments"]) {
     for (const item of out[type]) {
       if (!moved.has(item.courseId)) continue;
       item.courseId = moved.get(item.courseId);

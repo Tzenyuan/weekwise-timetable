@@ -9,7 +9,7 @@ export const GUEST_CLAIM_KEY = "weekwise-guest-claimed-v1";
 
 export const accountDataKey = (uid) => `${DATA_KEY}-user-${uid}`;
 
-const DATA_LISTS = ["courses", "classes", "exams", "todos", "notes", "focusSessions",
+const DATA_LISTS = ["courses", "classes", "exams", "events", "todos", "notes", "focusSessions",
   "assessments", "courseGrades", "pastSemesters", "pastCourses"];
 const text = value => (typeof value === "string" ? value : "");
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { weekBounds, focusMinutes, nextClass, nextClassLabel, comingUp, deleteCourseMessage, noteText, groupNotes, searchNotes, pickOpenNoteId, inSemester, todayClasses, currentOrNextClass, todayLists, examsSoon, focusToday, deadlineLabel, plannedDaysLabel, boardStartWeek, boardWeek, addDays, boardDayLabel, boardHeading, planTargets, profileStats, classesOn, semesterWeek, weekStatus, teachingWeeks, semesterEnd, semesterProgress, shortDate, dayMonth, shownDays } from "../js/selectors.js";
+import { weekBounds, focusMinutes, nextClass, nextClassLabel, comingUp, deleteCourseMessage, noteText, groupNotes, searchNotes, pickOpenNoteId, inSemester, todayClasses, currentOrNextClass, todayLists, examsSoon, focusToday, deadlineLabel, plannedDaysLabel, boardStartWeek, boardWeek, addDays, boardDayLabel, boardHeading, planTargets, profileStats, classesOn, semesterWeek, weekStatus, teachingWeeks, semesterEnd, semesterProgress, shortDate, dayMonth, shownDays, monthOf, addMonths, monthWeeks, eventsOn, dayItems } from "../js/selectors.js";
 
 test("weekBounds: Sunday belongs to the week starting the previous Monday", () => {
   const { start, end } = weekBounds(new Date(2026, 11, 20, 23, 59));
@@ -523,4 +523,63 @@ test("a weekday class moved to the weekend shows even when weekends are hidden",
   const usual = weekly();
   usual.classes[0].day = 5;
   assert.equal(shownDays(usual, "2026-12-14", false), 5);
+});
+
+// ---- Calendar ----
+test("monthOf and addMonths cross years", () => {
+  assert.equal(monthOf("2026-12-22"), "2026-12");
+  assert.equal(addMonths("2026-12", 1), "2027-01");
+  assert.equal(addMonths("2027-01", -1), "2026-12");
+  assert.equal(addMonths("2026-12", -24), "2024-12");
+});
+
+test("monthWeeks: whole Monday-first weeks, 4 to 6 of them", () => {
+  const shape = (month) => { const w = monthWeeks(month); return [w.length, w[0][0], w.at(-1)[6]]; };
+  assert.deepEqual(shape("2026-12"), [5, "2026-11-30", "2027-01-03"]);
+  assert.deepEqual(shape("2027-02"), [4, "2027-02-01", "2027-02-28"]);
+  assert.deepEqual(shape("2026-08"), [6, "2026-07-27", "2026-09-06"]);
+  assert.ok(monthWeeks("2026-08").every((week) => week.length === 7));
+});
+
+test("eventsOn: once, or weekly up to and including the last date", () => {
+  const events = [
+    { id: "once", title: "Once", date: "2026-12-16", repeatUntil: null },
+    { id: "weekly", title: "Weekly", date: "2026-12-16", repeatUntil: "2027-01-06" },
+    { id: "offday", title: "Off day", date: "2026-12-16", repeatUntil: "2027-01-05" },
+    { id: "summer", title: "Over clock changes", date: "2026-03-01", repeatUntil: "2026-12-31" },
+  ];
+  const on = (date) => eventsOn({ events }, date).map((e) => e.id);
+  assert.deepEqual(on("2026-12-16"), ["once", "weekly", "offday"]);
+  assert.deepEqual(on("2026-12-09"), []);
+  assert.deepEqual(on("2026-12-17"), []);
+  assert.deepEqual(on("2027-01-06"), ["weekly"]);
+  assert.deepEqual(on("2027-01-13"), []);
+  assert.deepEqual(on("2026-03-29"), ["summer"]);
+  assert.deepEqual(on("2026-11-01"), ["summer"]);
+  assert.deepEqual(eventsOn({}, "2026-12-16"), []);
+});
+
+test("dayItems: exams, due, all-day, then by time, then planned work", () => {
+  const date = "2026-12-16"; // Wednesday
+  const data = {
+    courses: [{ id: "A", name: "Maths", color: "#D94F70" }],
+    classes: [{ id: "k1", courseId: "A", type: "lecture", format: "physical", venue: "R1", day: 2, start: "10:00", end: "11:00" },
+      { id: "k2", courseId: "A", type: "lecture", format: "online", venue: "", day: 2, start: "15:00", end: "16:00" }],
+    classChanges: [{ id: "x-k2-" + date, classId: "k2", date, kind: "cancel" }],
+    exams: [{ id: "e1", name: "Final", date, courseId: "A" }, { id: "e2", name: "Other", date: "2026-12-17", courseId: null }],
+    todos: [
+      { id: "t1", title: "Due and planned", deadline: date, done: false, courseId: null, workDays: [date] },
+      { id: "t2", title: "Planned", deadline: "", done: false, courseId: null, workDays: [date] },
+      { id: "t3", title: "Done, planned", deadline: "", done: true, courseId: null, workDays: [date] },
+      { id: "t4", title: "Done, due", deadline: date, done: true, courseId: null, workDays: [] },
+    ],
+    events: [{ id: "v1", title: "Gym", date, start: "09:00", end: null, place: "Pool", courseId: null, repeatUntil: null },
+      { id: "v2", title: "Holiday", date, start: null, end: null, place: "", courseId: null, repeatUntil: null }],
+  };
+  const items = dayItems(data, date);
+  assert.deepEqual(items.map((i) => `${i.kind}:${i.id}`), ["exam:e1", "due:t1", "due:t4", "event:v2", "event:v1", "class:k1", "class:k2", "work:t2"]);
+  assert.equal(items[0].course.name, "Maths");
+  assert.deepEqual([items[2].done, items[6].cancelled, items[5].cancelled], [true, true, false]);
+  assert.deepEqual([items[5].title, items[5].place, items[5].usualDate, items[6].place], ["Maths", "R1", date, "Online"]);
+  assert.deepEqual(dayItems({}, date), []);
 });

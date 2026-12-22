@@ -7,7 +7,7 @@ import {
   DATA_VERSION, cancelOccurrence, changeOccurrence, restoreOccurrence,
   addAssessment, updateAssessment, removeAssessment, setCourseGrade, setCourseTarget, setGradeScale, setGpaPlan,
   addPastSemester, renamePastSemester, movePastSemester, deletePastSemester, addPastCourse, updatePastCourse, deletePastCourse,
-  finishSemester, undoFinishSemester,
+  finishSemester, undoFinishSemester, addEvent, updateEvent, deleteEvent,
 } from "../js/store.js";
 import { EXAMPLE_SCALE } from "../js/gradecalc.js";
 
@@ -923,12 +923,12 @@ const graded = (extra = {}) => normalizeData({
 });
 const no = (error) => ({ ok: false, error });
 
-test("version 5 data loads as version 6, is saved, and no edit time changes", () => {
+test("version 5 data loads as the current version, is saved, and no edit time changes", () => {
   const v5 = { version: 5, courses: [{ id: "c1", name: "Maths", credits: 4, updatedAt: T(3) }], semester: { start: "2026-09-07", weeks: 14, breaks: [9], updatedAt: T(4) } };
   const storage = fakeStorage({ [DATA_KEY]: JSON.stringify(v5) });
   createStore({ storage, now: at(T(17)) });
   const saved = JSON.parse(storage.getItem(DATA_KEY));
-  assert.equal(saved.version, 6);
+  assert.equal(saved.version, DATA_VERSION);
   for (const type of ["assessments", "courseGrades", "pastSemesters", "pastCourses"]) assert.deepEqual(saved[type], []);
   assert.deepEqual([saved.gradeScale, saved.gpaPlan, saved.pendingSync], [null, null, []]);
   assert.deepEqual([saved.courses[0].updatedAt, saved.courses[0].credits, saved.semester], [T(3), 4, v5.semester]);
@@ -1153,4 +1153,70 @@ test("undo refuses when a removed course's name is in use again", () => {
   const now = structuredClone(d);
   assert.deepEqual(undoFinishSemester(d, undo), no("name-taken"));
   assert.deepEqual(d, now);
+});
+
+// ---- Version 7: events ----
+const club = { title: " Chess club ", date: "2026-12-16", start: "18:00", end: "19:30", place: " Hall ", courseId: "c1", repeatUntil: "2027-01-20" };
+const cleanClub = { title: "Chess club", date: "2026-12-16", start: "18:00", end: "19:30", place: "Hall", courseId: "c1", repeatUntil: "2027-01-20" };
+
+test("version 6 data gains an empty events list and no edit time changes", () => {
+  const storage = fakeStorage({ [DATA_KEY]: JSON.stringify({ version: 6, todos: [{ id: "t1", title: "HW", updatedAt: T(3) }] }) });
+  createStore({ storage, now: at(T(17)) });
+  const saved = JSON.parse(storage.getItem(DATA_KEY));
+  assert.equal(DATA_VERSION, 7);
+  assert.deepEqual([saved.version, saved.events, saved.todos[0].updatedAt, saved.pendingSync], [7, [], T(3), []]);
+});
+
+test("addEvent cleans the fields and unknown courses become none", () => {
+  const d = graded();
+  assert.deepEqual(addEvent(d, club, { id: "v1" }), { ok: true, event: { id: "v1", ...cleanClub } });
+  assert.equal(addEvent(d, { ...club, courseId: "nope" }, { id: "v2" }).event.courseId, null);
+  const allDay = addEvent(d, { title: "Trip", date: "2026-12-20", start: "", end: "", repeatUntil: "" }, { id: "v3" }).event;
+  assert.deepEqual(allDay, { id: "v3", title: "Trip", date: "2026-12-20", start: null, end: null, place: "", courseId: null, repeatUntil: null });
+  assert.equal(addEvent(d, { ...club, end: "" }).event.end, null);
+  assert.equal(addEvent(d, { ...club, start: "05:00", end: "23:59" }).ok, true, "not limited to timetable hours");
+});
+
+test("addEvent refuses bad fields and adds nothing", () => {
+  const d = graded();
+  const add = (fields) => addEvent(d, { ...club, ...fields });
+  assert.deepEqual(add({ title: "  " }), no("name-required"));
+  assert.deepEqual(add({ title: "x".repeat(121) }), no("name-too-long"));
+  assert.deepEqual(add({ date: "2026-02-30" }), no("invalid-date"));
+  assert.deepEqual(add({ start: "", end: "10:00" }), no("invalid-time"));
+  assert.deepEqual(add({ start: "25:00" }), no("invalid-time"));
+  assert.deepEqual(add({ end: "18:00" }), no("end-before-start"));
+  assert.deepEqual(add({ repeatUntil: "2026-12-15" }), no("invalid-repeat"));
+  assert.deepEqual(add({ repeatUntil: "soon" }), no("invalid-repeat"));
+  assert.deepEqual(d.events, []);
+});
+
+test("updateEvent and deleteEvent; a deleted event isn't brought back by an edit", () => {
+  const d = graded();
+  addEvent(d, club, { id: "v1" });
+  assert.equal(updateEvent(d, "v1", { ...club, title: "Go club", repeatUntil: null }).event.title, "Go club");
+  assert.equal(d.events[0].repeatUntil, null);
+  assert.deepEqual(updateEvent(d, "v1", { ...club, date: "" }), no("invalid-date"));
+  assert.equal(d.events[0].title, "Go club");
+  assert.deepEqual(deleteEvent(d, "v1"), { ok: true });
+  assert.deepEqual(deleteEvent(d, "v1"), no("not-found"));
+  assert.deepEqual(updateEvent(d, "v1", club), no("not-found"));
+  assert.deepEqual(d.events, []);
+});
+
+test("normalizeData drops broken and repeated events, and deleted ones", () => {
+  const event = (id, extra = {}) => ({ id, title: "A", date: "2026-12-16", updatedAt: T(3), ...extra });
+  const d = normalizeData({ version: 7, events: [event("v1"), event("v1"), event("v2", { date: "x" }), event("v3", { start: "9" }), event("v4"), null],
+    deleted: { "events/v4": T(4) } }, { now: at(T(17)) });
+  assert.deepEqual(d.events, [{ id: "v1", title: "A", date: "2026-12-16", start: null, end: null, place: "", courseId: null, repeatUntil: null, updatedAt: T(3) }]);
+});
+
+test("deleting a course keeps its events; the store tracks event changes for sync", () => {
+  const store = createStore({ storage: fakeStorage(), now: at(T(17)), trackPending: true });
+  store.update((d) => { addCourse(d, { name: "Maths" }, { id: "c1" }); addEvent(d, club, { id: "v1" }); });
+  assert.ok(store.get().pendingSync.includes("events/v1"));
+  store.update((d) => { deleteCourse(d, "c1"); });
+  assert.equal(store.get().events[0].courseId, null);
+  store.update((d) => { deleteEvent(d, "v1"); });
+  assert.equal(store.get().deleted["events/v1"], T(17));
 });

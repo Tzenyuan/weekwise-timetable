@@ -391,3 +391,19 @@ test("first sign-in: merge keeps both histories and the later scale; use-device 
   assert.equal(run(data({ pastSemesters: [sem("s1")] }), "use-device").gradeScale.maxGpa, 5);
   assert.equal(run(data({}), "use-account").gradeScale.maxGpa, 5);
 });
+
+test("events sync: a later edit wins, a fold moves them, and merging keeps both sides", () => {
+  const event = (id, extra = {}) => ({ id, title: "Club", date: "2026-12-16", updatedAt: T(5), ...extra });
+  const d = data({ version: 7, events: [event("v1")] });
+  const out = mergeRemote(d, [remote("events/v1", { id: "v1", title: "Moved", date: "2026-12-17" }, T(6))], { nowIso: NOW });
+  assert.deepEqual([out.events[0].title, out.events[0].date], ["Moved", "2026-12-17"]);
+
+  const twins = [{ id: "c1", name: "Maths", createdAt: T(1) }, { id: "c2", name: "maths", createdAt: T(2) }];
+  const fold = foldCourses({ ...emptyData(), courses: twins, events: [event("v1", { courseId: "c2" })] }, NOW);
+  assert.equal(fold.data.events[0].courseId, "c1");
+  assert.ok(fold.changedKeys.includes("events/v1"));
+
+  const merged = firstSignIn(d, [remote("events/v2", { id: "v2", title: "Cloud", date: "2026-12-18" }, T(4))], "merge", { newId: seq(), nowIso: NOW });
+  assert.deepEqual(merged.events.map((e) => e.id).sort(), ["v1", "v2"]);
+  assert.deepEqual(merged.pendingSync, ["events/v1"]);
+});

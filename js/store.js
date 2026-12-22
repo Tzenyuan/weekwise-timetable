@@ -7,8 +7,8 @@ import { newId as defaultNewId, localDateString, parseLocalDate, minutes, validT
 import { scaleErrors, RESULT_KINDS, LETTER_MAX } from "./gradecalc.js";
 
 export const DATA_KEY = "weekwise-data-v2";
-export const DATA_VERSION = 6;
-export const SYNC_TYPES = ["courses", "classes", "classChanges", "exams", "todos", "notes", "focusSessions",
+export const DATA_VERSION = 7;
+export const SYNC_TYPES = ["courses", "classes", "classChanges", "exams", "events", "todos", "notes", "focusSessions",
   "assessments", "courseGrades", "pastSemesters", "pastCourses"]; // parents before what points at them
 // Single synced objects, each under the key "settings/<name>".
 export const SETTINGS = ["semester", "gradeScale", "gpaPlan"];
@@ -32,6 +32,7 @@ export function emptyData() {
     classes: [],
     classChanges: [],
     exams: [],
+    events: [],
     todos: [],
     notes: [],
     focusSessions: [],
@@ -139,6 +140,11 @@ export function normalizeData(raw, { now = () => new Date() } = {}) {
   for (const e of listOf(raw, "exams")) {
     if (!fresh("e", e.id) || typeof e.name !== "string" || !e.name.trim()) continue;
     data.exams.push({ id: e.id, name: e.name, date: str(e.date), courseId: ref(e.courseId), updatedAt: str(e.updatedAt) });
+  }
+  for (const v of listOf(raw, "events")) {
+    const { fields } = eventFields(v, courseIds);
+    if (!fields || !fresh("v", v.id)) continue;
+    data.events.push({ id: v.id, ...fields, updatedAt: str(v.updatedAt) });
   }
   for (const t of listOf(raw, "todos")) {
     if (!fresh("t", t.id) || typeof t.title !== "string" || !t.title.trim()) continue;
@@ -313,7 +319,7 @@ export function migrateToV4(data, { now = () => new Date(), legacySemester = nul
     stamped ||= Boolean(semester);
   }
   if (stamped && !out.migratedAt) out.migratedAt = stamp;
-  out.version = DATA_VERSION; // versions 5 and 6 only added empty lists and settings, which normalizeData fills in
+  out.version = DATA_VERSION; // versions 5 to 7 only added empty lists and settings, which normalizeData fills in
   return out;
 }
 
@@ -372,7 +378,7 @@ export function deleteCourse(data, id) {
   const marksBefore = data.assessments.length;
   data.assessments = data.assessments.filter((a) => a.courseId !== id);
   data.courseGrades = data.courseGrades.filter((g) => g.courseId !== id);
-  for (const list of [data.exams, data.todos, data.notes, data.focusSessions]) {
+  for (const list of [data.exams, data.events, data.todos, data.notes, data.focusSessions]) {
     for (const item of list) if (item.courseId === id) item.courseId = null;
   }
   if (data.lastFocusCourseId === id) data.lastFocusCourseId = null;
@@ -673,6 +679,39 @@ export function undoFinishSemester(data, undo) {
   deletePastSemester(data, undo.semesterId);
   return ok();
 }
+
+// --- Events -------------------------------------------------------------------
+// The student's own events. No start time means all day; `repeatUntil` repeats it weekly on the same
+// weekday, up to and including that date. `courses` is the set of course ids that exist.
+function eventFields(f, courses) {
+  const checked = validateName(f?.title);
+  if (checked.error) return { error: checked.error };
+  if (!isRealDate(f.date)) return { error: "invalid-date" };
+  const start = f.start || null, end = f.end || null, repeatUntil = f.repeatUntil || null;
+  if ((start && !validTime(start)) || (end && (!start || !validTime(end)))) return { error: "invalid-time" };
+  if (end && minutes(end) <= minutes(start)) return { error: "end-before-start" };
+  if (repeatUntil && (!isRealDate(repeatUntil) || repeatUntil < f.date)) return { error: "invalid-repeat" };
+  return { fields: { title: checked.name, date: f.date, start, end, place: str(f.place).trim(), courseId: courses.has(f.courseId) ? f.courseId : null, repeatUntil } };
+}
+const checkedEvent = (data, fields) => eventFields(fields, new Set(data.courses.map((c) => c.id)));
+
+export function addEvent(data, fields, opts = {}) {
+  const checked = checkedEvent(data, fields);
+  if (checked.error) return fail(checked.error);
+  const event = { id: opts.id ?? defaultNewId("v"), ...checked.fields };
+  data.events.push(event);
+  return ok({ event });
+}
+
+export function updateEvent(data, id, fields) {
+  const event = data.events.find((v) => v.id === id);
+  if (!event) return fail("not-found");
+  const checked = checkedEvent(data, fields);
+  if (checked.error) return fail(checked.error);
+  return ok({ event: Object.assign(event, checked.fields) });
+}
+
+export const deleteEvent = (data, id) => removeFrom(data, "events", id);
 
 // --- To-do work days ------------------------------------------------------
 // Dates are local YYYY-MM-DD strings, which sort and compare correctly as text.
