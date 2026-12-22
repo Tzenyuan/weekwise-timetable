@@ -46,6 +46,8 @@ Weekwise is a lightweight weekly timetable and study planner that runs directly 
 
 Weekwise is a static app with no build step. A guest's data stays in their browser; a signed-in person's data is also kept in Cloud Firestore and synced. The only third-party code is vendored: KaTeX for math and the Firebase Auth and Firestore SDKs, loaded only when someone signs in. The code is split into native ES modules loaded with `<script type="module" src="js/main.js">`.
 
+Browsers keep GitHub Pages files for 10 minutes, so right after an update a new page could run old code. To prevent that, every script and stylesheet address carries a version made from the file's contents (`js/store.js?v=…`), and an import map in `index.html` gives the modules theirs. After changing any script or stylesheet, run `npm run version-files` before committing. `npm test` fails if you forget.
+
 - `index.html` contains the page structure and form controls.
 - `styles.css` provides the neo-brutalist design, responsive layouts, themes, and print styles.
 
