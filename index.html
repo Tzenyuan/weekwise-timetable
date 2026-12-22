@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#cff2dd" />
     <title>Weekwise — Timetable maker</title>
     <link rel="stylesheet" href="vendor/katex/katex.min.css?v=00e0b094" />
-    <link rel="stylesheet" href="styles.css?v=e1fd00b2" />
+    <link rel="stylesheet" href="styles.css?v=2383f755" />
     <!-- Written by "npm run version-files": gives every module its version. -->
     <script type="importmap">
 {
@@ -15,6 +15,7 @@
     "./js/auth.js": "./js/auth.js?v=ecdddc7e",
     "./js/autherrors.js": "./js/autherrors.js?v=6a9c6207",
     "./js/board.js": "./js/board.js?v=c66090e3",
+    "./js/calendar.js": "./js/calendar.js?v=f7f5f929",
     "./js/cloud.js": "./js/cloud.js?v=e9b142db",
     "./js/codeblocks.js": "./js/codeblocks.js?v=3c80780d",
     "./js/courses.js": "./js/courses.js?v=895deaf2",
@@ -27,7 +28,7 @@
     "./js/gradesettings.js": "./js/gradesettings.js?v=30a6d5e4",
     "./js/highlight.js": "./js/highlight.js?v=efe0d848",
     "./js/ical.js": "./js/ical.js?v=8a35d524",
-    "./js/main.js": "./js/main.js?v=1c9d1f24",
+    "./js/main.js": "./js/main.js?v=4e59f7a7",
     "./js/marks.js": "./js/marks.js?v=5c8b8b21",
     "./js/mathblocks.js": "./js/mathblocks.js?v=08b6f937",
     "./js/mathtext.js": "./js/mathtext.js?v=9c200afc",
@@ -40,8 +41,8 @@
     "./js/study.js": "./js/study.js?v=415d1b56",
     "./js/sync.js": "./js/sync.js?v=707d8916",
     "./js/syncengine.js": "./js/syncengine.js?v=1c264118",
-    "./js/timetable.js": "./js/timetable.js?v=f4df829f",
-    "./js/today.js": "./js/today.js?v=65a4c57e",
+    "./js/timetable.js": "./js/timetable.js?v=0e6fe18e",
+    "./js/today.js": "./js/today.js?v=7d676e0b",
     "./js/ui.js": "./js/ui.js?v=5cd21144",
     "./js/welcome.js": "./js/welcome.js?v=01402780",
     "./vendor/firebase/firebase-app.js": "./vendor/firebase/firebase-app.js?v=ac21ef9e",
@@ -83,6 +84,7 @@
       <nav class="app-tabs" role="tablist" aria-label="Weekwise sections">
         <button class="app-tab" id="today-tab" type="button" role="tab" aria-controls="today-page" aria-selected="true">Today</button>
         <button class="app-tab" id="planner-tab" type="button" role="tab" aria-controls="planner-page" aria-selected="false">Timetable</button>
+        <button class="app-tab" id="calendar-tab" type="button" role="tab" aria-controls="calendar-page" aria-selected="false">Calendar</button>
         <button class="app-tab" id="courses-tab" type="button" role="tab" aria-controls="courses-page" aria-selected="false">Courses</button>
         <button class="app-tab" id="grades-tab" type="button" role="tab" aria-controls="grades-page" aria-selected="false">Grades</button>
         <button class="app-tab" id="study-tab" type="button" role="tab" aria-controls="study-page" aria-selected="false">Study hub</button>
@@ -100,6 +102,7 @@
           <p class="today-empty" id="today-empty" hidden>Nothing on today. Plan your week below.</p>
           <div class="today-grid">
             <section class="today-box" id="today-classes"></section>
+            <section class="today-box" id="today-events" hidden></section>
             <section class="today-box" id="today-lists"></section>
             <section class="today-box" id="today-exams"></section>
             <section class="today-box" id="today-focus"></section>
@@ -302,6 +305,70 @@
           </aside>
         </div>
         </div>
+
+        <section class="app-page" id="calendar-page" role="tabpanel" aria-labelledby="calendar-tab" hidden>
+          <div class="hero">
+            <div>
+              <p class="eyebrow">The whole month in one place</p>
+              <h1>Calendar</h1>
+            </div>
+            <div class="hero-actions">
+              <button class="button button-primary" id="cal-add-main" type="button"><span class="button-icon">+</span>Add event</button>
+            </div>
+          </div>
+          <div class="workspace">
+            <section class="schedule-panel" aria-labelledby="cal-month">
+              <div class="schedule-toolbar cal-toolbar">
+                <div class="week-nav">
+                  <button class="nav-button" id="cal-prev" type="button" aria-label="Previous month">‹</button>
+                  <button class="today-button" id="cal-today" type="button">Today</button>
+                  <button class="nav-button" id="cal-next" type="button" aria-label="Next month">›</button>
+                  <h2 class="week-label cal-month" id="cal-month" aria-live="polite"></h2>
+                </div>
+                <div class="cal-filters" role="group" aria-label="Show on the calendar">
+                  <label><input type="checkbox" id="cal-show-class" checked /> Classes</label>
+                  <label><input type="checkbox" id="cal-show-exam" checked /> Exams</label>
+                  <label><input type="checkbox" id="cal-show-todo" checked /> To-dos</label>
+                  <label><input type="checkbox" id="cal-show-event" checked /> Events</label>
+                </div>
+              </div>
+              <div class="cal-weekdays" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+              <div class="cal-days" id="cal-days" role="group" aria-labelledby="cal-month"></div>
+            </section>
+            <section class="form-panel cal-side" aria-labelledby="cal-day-title">
+              <h2 class="cal-day-title" id="cal-day-title" tabindex="-1"></h2>
+              <p class="cal-day-note" id="cal-day-note"></p>
+              <div class="today-rows" id="cal-day-list"></div>
+              <div class="cal-add" id="cal-add">
+                <button class="dash-add" id="cal-add-event" type="button">+ Event</button>
+                <button class="dash-add" id="cal-add-exam" type="button">+ Exam</button>
+                <button class="dash-add" id="cal-add-todo" type="button">+ To-do</button>
+              </div>
+              <form class="cal-form" id="cal-form" aria-labelledby="cal-form-title" novalidate hidden>
+                <h3 id="cal-form-title"></h3>
+                <div class="field"><label for="cal-title">Title</label><input id="cal-title" type="text" autocomplete="off" /></div>
+                <div class="field"><label for="cal-date" id="cal-date-label">Date</label><input id="cal-date" type="date" /></div>
+                <div id="cal-event-fields">
+                  <div class="field-row">
+                    <div class="field"><label for="cal-start">Starts <span class="field-optional">optional</span></label><input id="cal-start" type="time" aria-describedby="cal-time-hint" /></div>
+                    <div class="field"><label for="cal-end">Ends <span class="field-optional">optional</span></label><input id="cal-end" type="time" /></div>
+                  </div>
+                  <p class="cal-hint" id="cal-time-hint">Leave the times empty for all day.</p>
+                  <div class="field"><label for="cal-place">Place <span class="field-optional">optional</span></label><input id="cal-place" type="text" maxlength="120" autocomplete="off" /></div>
+                  <label class="cal-repeat"><input id="cal-repeat" type="checkbox" /> Repeat every week</label>
+                  <div class="field" id="cal-until-field" hidden><label for="cal-until">Last date</label><input id="cal-until" type="date" /></div>
+                </div>
+                <div class="field"><label for="cal-course">Course <span class="field-optional">optional</span></label><select id="cal-course"></select></div>
+                <p class="form-error" id="cal-error" role="alert"></p>
+                <div class="course-form-actions">
+                  <button class="button button-primary" id="cal-submit" type="submit">Add event</button>
+                  <button class="button button-secondary" id="cal-cancel" type="button">Cancel</button>
+                  <button class="button button-secondary course-delete-button" id="cal-delete" type="button" hidden>Delete</button>
+                </div>
+              </form>
+            </section>
+          </div>
+        </section>
 
         <section class="app-page" id="courses-page" role="tabpanel" aria-labelledby="courses-tab" hidden>
           <div class="hero" id="courses-list-head">
@@ -819,6 +886,6 @@
     </div>
     <div class="toast" id="toast" role="status"></div>
     <script src="vendor/katex/katex.min.js?v=fa140498" defer></script>
-    <script type="module" src="js/main.js?v=1c9d1f24"></script>
+    <script type="module" src="js/main.js?v=4e59f7a7"></script>
   </body>
 </html>

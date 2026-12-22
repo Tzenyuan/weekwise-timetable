@@ -382,9 +382,17 @@ function editCourse(id, date = null) {
   courseName.focus();
   if (window.matchMedia("(max-width: 760px)").matches) document.querySelector(".form-panel").scrollIntoView({ behavior: "smooth", block: "center" });
 }
-// Opens the class form on the Timetable tab: editing a class, or a new class for a course.
-export function openClassForm({ classId, courseId } = {}) {
+// Opens the class form on the Timetable tab: editing a class, or a new class for a course. With
+// `date`, the class's usual date, that week is shown with its one-week options.
+export function openClassForm({ classId, courseId, date } = {}) {
   navigate("#timetable");
+  if (date) {
+    const monday = day => parseLocalDate(mondayOf(day));
+    weekOffset = Math.round((monday(date) - monday(localDateString(new Date()))) / (7 * 86400000));
+    renderWeek();
+    editCourse(classId, date);
+    return;
+  }
   if (classId && data.classes.some(klass => klass.id === classId)) {
     editCourse(classId);
   } else {

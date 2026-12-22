@@ -2,7 +2,8 @@
 // All user text goes in through textContent.
 import { localDateString, parseLocalDate, formatTime } from "./ui.js";
 import { setTodoDone } from "./store.js";
-import { todayClasses, currentOrNextClass, todayLists, examsSoon, focusToday, deadlineLabel } from "./selectors.js";
+import { todayClasses, currentOrNextClass, todayLists, examsSoon, focusToday, deadlineLabel, dayItems } from "./selectors.js";
+import { openCalendarDay } from "./calendar.js";
 import { initBoard, renderBoard, takeFocusRequest } from "./board.js";
 
 const SHORT_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -94,6 +95,29 @@ function renderClasses(data, now, semester) {
   return classes.filter(({ state }) => state !== "cancelled").length;
 }
 
+// The student's own events today; the box is only there when there are some.
+function renderEvents(data, today) {
+  const box = section("today-events", "Today's events");
+  const events = dayItems(data, today).filter(item => item.kind === "event");
+  box.hidden = !events.length;
+  const rows = el("div", "today-rows");
+  for (const event of events) {
+    const row = el("button", "today-row");
+    row.type = "button";
+    row.dataset.focusKey = `event:${event.id}`;
+    colorStyle(row, event.course);
+    row.append(el("span", "today-row-time", event.start ? formatTime(event.start) : "All day"));
+    const main = el("span", "today-row-main");
+    main.append(el("span", "today-row-title", event.title));
+    if (event.place) main.append(el("span", "today-row-sub", event.place));
+    row.append(main);
+    row.addEventListener("click", () => openCalendarDay(today));
+    rows.append(row);
+  }
+  box.append(rows);
+  return events.length;
+}
+
 function todoRow(todo, course, label) {
   const row = el("div", "today-row today-todo");
   colorStyle(row, course);
@@ -181,7 +205,7 @@ function renderFocus(data, now) {
   box.append(el("p", "today-focus-total", hours ? `${hours}h ${mins}m` : `${mins}m`));
 }
 
-const SECTIONS = ["today-next", "today-classes", "today-lists", "today-exams", "today-focus", "today-board"];
+const SECTIONS = ["today-next", "today-classes", "today-events", "today-lists", "today-exams", "today-focus", "today-board"];
 const keysIn = box => [...box.querySelectorAll("[data-focus-key]")].map(node => node.dataset.focusKey);
 const nodeFor = (box, key) => [...box.querySelectorAll("[data-focus-key]")].find(node => node.dataset.focusKey === key);
 
@@ -224,10 +248,11 @@ function draw() {
   $("today-heading").textContent = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" }).format(now);
   renderNext(data, now, semester);
   const classCount = renderClasses(data, now, semester);
+  const eventCount = renderEvents(data, today);
   const todoCount = renderLists(data, today);
   const examCount = renderExams(data, today);
   renderFocus(data, now);
-  $("today-empty").hidden = Boolean(classCount || todoCount || examCount);
+  $("today-empty").hidden = Boolean(classCount || eventCount || todoCount || examCount);
   renderBoard(data, { today, semester });
 }
 

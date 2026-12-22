@@ -1,5 +1,6 @@
 // Entry point: shared helpers, theme, tab switching, and starting each module.
 import { init as initTimetable } from "./timetable.js";
+import { init as initCalendar, showCalendar } from "./calendar.js";
 import { init as initStudy } from "./study.js";
 import { init as initNotes } from "./notes.js";
 import { init as initCourses, showCourses } from "./courses.js";
@@ -74,13 +75,14 @@ function savePreference(key, value) {
 const pages = {
   today: ["today-page", "today-tab", "#today"],
   planner: ["planner-page", "planner-tab", "#timetable"],
+  calendar: ["calendar-page", "calendar-tab", "#calendar"],
   courses: ["courses-page", "courses-tab", "#courses"],
   grades: ["grades-page", "grades-tab", "#grades"],
   study: ["study-page", "study-tab", "#study-hub"],
   notes: ["notes-page", "notes-tab", "#notes"],
   profile: ["profile-page", null, "#profile"] // reached from the header account button, not a tab
 };
-const pagesByHash = { "#today": "today", "#timetable": "planner", "#study-hub": "study", "#notes": "notes", "#courses": "courses", "#grades": "grades", "#profile": "profile" };
+const pagesByHash = { "#today": "today", "#timetable": "planner", "#calendar": "calendar", "#study-hub": "study", "#notes": "notes", "#courses": "courses", "#grades": "grades", "#profile": "profile" };
 
 // "#courses/<id>" opens a course page and "#grades/<section>" a part of Grades (`sub` holds the id or
 // section); anything unknown falls back to Today.
@@ -104,6 +106,7 @@ function showPage(page, sub = null) {
     if (tabId) document.getElementById(tabId).setAttribute("aria-selected", String(name === selectedPage));
   });
   if (selectedPage === "today") showToday();
+  if (selectedPage === "calendar") showCalendar();
   if (selectedPage === "profile") showProfile();
   let nextHash = pages[selectedPage][2];
   if (selectedPage === "courses" && showCourses(sub)) nextHash = `#courses/${encodeURIComponent(sub)}`;
@@ -188,6 +191,7 @@ window.addEventListener("storage", event => {
 });
 
 initTimetable(context);
+initCalendar(context);
 initStudy(context);
 initNotes(context);
 initCourses(context);
@@ -251,6 +255,7 @@ window.addEventListener("storage", event => {
 
 document.getElementById("today-tab").addEventListener("click", () => navigate("#today"));
 document.getElementById("planner-tab").addEventListener("click", () => navigate("#timetable"));
+document.getElementById("calendar-tab").addEventListener("click", () => navigate("#calendar"));
 document.getElementById("courses-tab").addEventListener("click", () => navigate("#courses"));
 document.getElementById("grades-tab").addEventListener("click", () => navigate("#grades"));
 document.getElementById("study-tab").addEventListener("click", () => navigate("#study-hub"));
