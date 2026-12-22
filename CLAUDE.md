@@ -12,6 +12,7 @@ Weekwise: a browser-only weekly timetable and study planner for students. Static
 - All tests: `npm test` (Node's built-in runner: `node --test tests/*.test.js`).
 - One file: `node --test tests/store.test.js`
 - One test by name: `node --test --test-name-pattern="plaintext is only escaped" tests/highlight.test.js`
+- After changing any file in `js/`, `vendor/` or `styles.css`: `npm run version-files`. It writes content versions (`?v=…`) and the import map into `index.html` and `privacy.html`; `tests/version.test.js` fails while they are out of date. Write imports without versions, and never edit the versions by hand.
 - No linter or formatter is configured.
 
 ## Architecture
